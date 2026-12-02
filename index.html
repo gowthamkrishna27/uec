@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zxx">
+
+<head>
+    <!-- Required meta tags -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>UNITE ESPORTS COMMUNITY(UEC)</title>
+    <link rel="icon" href="img/UEC-logo.png">
+    <!-- Bootstrap CSS -->
+    <link rel="stylesheet" href="css/bootstrap.min.css">
+    <!-- animate CSS -->
+    <link rel="stylesheet" href="css/animate.css">
+    <!-- owl carousel CSS -->
+    <link rel="stylesheet" href="css/owl.carousel.min.css">
+    <!-- font awesome CSS -->
+    <link rel="stylesheet" href="css/all.css">
+    <!-- flaticon CSS -->
+    <link rel="stylesheet" href="css/flaticon.css">
+    <link rel="stylesheet" href="css/themify-icons.css">
+    <!-- font awesome CSS -->
+    <link rel="stylesheet" href="css/magnific-popup.css">
+    <!-- swiper CSS -->
+    <link rel="stylesheet" href="css/slick.css">
+    <!-- style CSS -->
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .uec-clash-stage {
+            position: relative;
+            overflow: hidden;
+            padding-top: 20px;
+        }
+
+        .uec-squad-left,
+        .uec-squad-right {
+            position: relative;
+            z-index: 2;
+        }
+
+        .uec-shockwave {
+            position: absolute;
+            left: 50%;
+            top: 46%;
+            width: clamp(64px, 8vw, 110px);
+            height: clamp(64px, 8vw, 110px);
+            transform: translate(-50%, -50%);
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .uec-shockwave-ring {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 70, 70, 0.5);
+            transform: translate(-50%, -50%) scale(0.2);
+            opacity: 0;
+            animation: uec-shockwave-expand 3.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+        }
+
+        @keyframes uec-shockwave-expand {
+            0% {
+                transform: translate(-50%, -50%) scale(0.2);
+                opacity: 0.65;
+            }
+            100% {
+                transform: translate(-50%, -50%) scale(1.25);
+                opacity: 0;
+            }
+        }
+        .live_stareams .live_stareams_slide .live_stareams_slide_img img {
+            object-fit: cover;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="body_bg">
+        <!--::header part start::-->
+        <header class="main_menu single_page_menu">
+            <div class="container">
+                <div class="row align-items-center">
+                    <div class="col-lg-12">
+                        <nav class="navbar navbar-expand-lg navbar-light">
+                            <a class="navbar-brand" href="index.html"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+                            <button class="navbar-toggler" type="button" data-toggle="collapse"
+                                data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+                                aria-expanded="false" aria-label="Toggle navigation">
+                                <span class="menu_icon"><i class="fas fa-bars"></i></span>
+                            </button>
+
+                            <div class="collapse navbar-collapse main-menu-item" id="navbarSupportedContent">
+                                <ul class="navbar-nav">
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="index.html">Home</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="gallery.html">gallery</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="team.html">team</a>
+                                    </li>
+                                    <li class="nav-item dropdown">
+                                        <a class="nav-link dropdown-toggle" href="blog.html" id="navbarDropdown"
+                                            role="button" data-toggle="dropdown" aria-haspopup="true"
+                                            aria-expanded="false">
+                                            Blog
+                                        </a>
+                                        <div class="dropdown-menu" aria-labelledby="navbarDropdown">
+                                            <a class="dropdown-item" href="blog.html"> blog</a>
+                                            <a class="dropdown-item" href="single-blog.html">Single blog</a>
+                                        </div>
+                                    </li>
+                                    <li class="nav-item dropdown">
+                                        <a class="nav-link dropdown-toggle" href="blog.html" id="navbarDropdown1"
+                                            role="button" data-toggle="dropdown" aria-haspopup="true"
+                                            aria-expanded="false">
+                                            pages
+                                        </a>
+                                        <div class="dropdown-menu" aria-labelledby="navbarDropdown1">
+                                            <a class="dropdown-item" href="elements.html">Elements</a>
+                                        </div>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="contact.html">Contact</a>
+                                    </li>
+                                </ul>
+                            </div>
+                            <a href="#" class="btn_1 d-none d-sm-block">Join Now</a>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+        </header>
+        <!-- Header part end-->
+
+        <!-- banner part start-->
+        <section class="banner_part">
+            <div class="container">
+                <div class="row align-items-center justify-content-between">
+                    <div class="col-lg-6 col-md-8">
+                        <div class="banner_text">
+                            <div class="banner_text_iner">
+                                <p class="mb-2 text-uppercase" style="font-weight: 600; letter-spacing: 2px; margin-bottom: 12px;">INDEPENDENT ESPORTS COMMUNITY</p>
+                                <h1>PLAY. COMPETE. UNITE.</h1>
+                                <h4 class="text-white mb-3">YOUR GAME. YOUR TEAM. YOUR COMMUNITY.</h4>
+                                <p>A growing esports community bringing college gamers together through competitive
+                                    gaming, teamwork and tournaments.</p>
+                                <a href="#join" class="btn_1">JOIN COMMUNITY</a>
+                                <a href="#games" class="btn_2 ml-2">EXPLORE GAMES</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-6 col-md-4 d-flex justify-content-center align-items-center">
+                        <div class="banner_logo text-center">
+                            <img src="img/uec-icon.png" alt="UNITE ESPORTS COMMUNITY(UEC)">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- banner part start-->
+
+        <!-- about_us part start-->
+        <section id="about" class="about_us section_padding" style="padding-bottom: 0; overflow: hidden;">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-lg-8 text-center">
+                        <div class="about_us_text">
+                            <h2>MORE THAN JUST GAMING.</h2>
+                            <p style="margin-bottom: 10px;">Unite Esports Community is an independent esports
+                                organization built to connect college students who share a passion for competitive
+                                gaming. We provide a platform for players to connect, build teams, participate in
+                                tournaments and grow together.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="container-fluid px-0 mt-4 uec-clash-stage">
+                <div class="row no-gutters align-items-end">
+                    <div class="col-6 uec-squad-left">
+                        <div class="learning_img" style="margin-top: 0;">
+                            <img src="img/uec-characters.png" alt="Free Fire MAX squad" style="width: 100%; height: auto; display: block;">
+                        </div>
+                    </div>
+                    <div class="col-6 uec-squad-right">
+                        <div class="learning_img" style="margin-top: 0;">
+                            <img src="img/uec-bgmi-squad.png" alt="BGMI squad" style="width: 100%; height: auto; display: block;">
+                        </div>
+                    </div>
+                </div>
+                <div class="uec-shockwave" aria-hidden="true">
+                    <div class="uec-shockwave-ring"></div>
+                </div>
+            </div>
+        </section>
+        <!-- about_us part end-->
+
+        <!--::about_us part start::-->
+        <section id="games" class="live_stareams padding_bottom">
+            <div class="container-fluid">
+                <div class="row align-items-center justify-content-between">
+                    <div class="col-md-2 offset-lg-2 offset-sm-1">
+                        <div class="live_stareams_text">
+                            <h2>CHOOSE YOUR BATTLE.</h2>
+                            <a href="#tournaments" class="btn_1">VIEW TOURNAMENTS</a>
+                        </div>
+                    </div>
+                    <div class="col-md-7 offset-sm-1">
+                        <div class="live_stareams_slide owl-carousel">
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/bgmi/bgmi1.jpg" alt="BGMI">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">BGMI</h3>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/free%20fire/ff.jpg" alt="FREE FIRE MAX">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">FREE FIRE MAX</h3>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/bgmi/bgmi2.jpg" alt="BGMI">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">BGMI</h3>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/free%20fire/ff1.jpg" alt="FREE FIRE MAX">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">FREE FIRE MAX</h3>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/bgmi/bgmi3.jpg" alt="BGMI">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">BGMI</h3>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/free%20fire/ff2.jpg" alt="FREE FIRE MAX">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">FREE FIRE MAX</h3>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/bgmi/bgmi4.jpg" alt="BGMI">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">BGMI</h3>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/free%20fire/ff3.jpg" alt="FREE FIRE MAX">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">FREE FIRE MAX</h3>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                </div>
+                            </div>
+                            <div class="live_stareams_slide_img">
+                                <img src="galleryimges/free%20fire/ff4.jpg" alt="FREE FIRE MAX">
+                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                    <h3 class="text-white mb-2">FREE FIRE MAX</h3>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!--::about_us part end::-->
+
+        <!-- use sasu part end-->
+        <section id="tournaments" class="Latest_War" style="padding: 40px 0 130px;">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-lg-8">
+                        <div class="section_tittle text-center mb-0">
+                            <h2>THE COMPETITION STARTS HERE.</h2>
+                            <p class="text-white mt-4 mb-4">Get ready for exciting community tournaments, competitive matches
+                                and opportunities to showcase your gaming skills.</p>
+                            <p class="mt-3 mb-0" style="font-weight: 600; letter-spacing: 1px;">UPCOMING EVENTS – COMING SOON.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- use sasu part end-->
+
+        <!-- use sasu part end-->
+        <section id="join" class="upcomming_war" style="padding-top: 70px;">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-lg-8">
+                        <div class="section_tittle text-center">
+                            <h2>READY TO MAKE YOUR MOVE?</h2>
+                            <p class="text-white mt-3">Your journey into competitive gaming starts here. Join Unite
+                                Esports Community today.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="upcomming_war_iner">
+                    <div class="row justify-content-center align-items-center h-100">
+                        <div class="col-10 col-sm-8 col-lg-5">
+                            <div class="upcomming_war_counter text-center">
+                                <h2>UNITE ESPORTS COMMUNITY</h2>
+                                <a href="contact.html" class="btn_1 mt-3">BECOME A MEMBER.</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- use sasu part end-->
+
+        <!-- pricing part start-->
+        <section class="pricing_part padding_top">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-lg-6">
+                        <div class="section_tittle text-center">
+                            <h2>YOUR GAME. YOUR TEAM. YOUR COMMUNITY.</h2>
+                        </div>
+                    </div>
+                </div>
+                <div class="row justify-content-center align-items-stretch">
+                    <div class="col-lg-4 col-md-6 mb-4">
+                        <div class="single_pricing_part h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <p style="margin-bottom: 70px;">CONNECT</p>
+                                <h3 style="font-size: 26px; line-height: 1.3;">Build Teams</h3>
+                                <ul>
+                                    <li>Meet college gamers</li>
+                                    <li>Find teammates</li>
+                                    <li>Form competitive squads</li>
+                                </ul>
+                            </div>
+                            <div class="mt-auto">
+                                <a href="contact.html" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">BECOME A MEMBER</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4 col-md-6 mb-4">
+                        <div class="single_pricing_part h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <p style="margin-bottom: 70px;">COMPETE</p>
+                                <h3 style="font-size: 26px; line-height: 1.3;">Tournaments</h3>
+                                <ul>
+                                    <li>BGMI Tournaments</li>
+                                    <li>Free Fire MAX</li>
+                                    <li>Community Competitions</li>
+                                </ul>
+                            </div>
+                            <div class="mt-auto">
+                                <a href="#tournaments" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">VIEW TOURNAMENTS</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4 col-md-6 mb-4">
+                        <div class="single_pricing_part h-100 d-flex flex-column justify-content-between">
+                            <div>
+                                <p style="margin-bottom: 70px;">GROW</p>
+                                <h3 style="font-size: 26px; line-height: 1.3;">Level Up</h3>
+                                <ul>
+                                    <li>Share experiences</li>
+                                    <li>Grow together</li>
+                                    <li>PLAY. COMPETE. UNITE.</li>
+                                </ul>
+                            </div>
+                            <div class="mt-auto">
+                                <a href="contact.html" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">JOIN COMMUNITY</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <!-- pricing part end-->
+
+        <!--::footer_part start::-->
+        <footer class="footer_part">
+            <div class="footer_top">
+                <div class="container">
+                    <div class="row">
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="single_footer_part">
+                                <a href="index.html" class="footer_logo_iner"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+                                <h4>UNITE ESPORTS COMMUNITY</h4>
+                                <p>PLAY. COMPETE. UNITE.</p>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="single_footer_part">
+                                <h4>Contact Info</h4>
+                                <p>Email : uniteesportscommunity@gmail.com</p>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="single_footer_part">
+                                <h4>Navigation</h4>
+                                <ul class="list-unstyled">
+                                    <li><a href="index.html">Home</a></li>
+                                    <li><a href="#about">About Us</a></li>
+                                    <li><a href="#games">Games</a></li>
+                                    <li><a href="#tournaments">Tournaments</a></li>
+                                    <li><a href="team.html">Teams</a></li>
+                                    <li><a href="contact.html">Contact</a></li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 col-lg-3">
+                            <div class="single_footer_part">
+                                <h4>Newsletter</h4>
+                                <p>Stay updated on upcoming events and community announcements.</p>
+                                <div id="mc_embed_signup">
+                                    <form target="_blank"
+                                        action="https://spondonit.us12.list-manage.com/subscribe/post?u=1462626880ade1ac87bd9c93a&amp;id=92a4423d01"
+                                        method="get" class="subscribe_form relative mail_part">
+                                        <input type="email" name="email" id="newsletter-form-email"
+                                            placeholder="Email Address" class="placeholder hide-on-focus"
+                                            onfocus="this.placeholder = ''"
+                                            onblur="this.placeholder = ' Email Address '">
+                                        <button type="submit" name="submit" id="newsletter-submit"
+                                            class="email_icon newsletter-submit button-contactForm"><i
+                                                class="far fa-paper-plane"></i></button>
+                                        <div class="mt-10 info"></div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="copygight_text">
+                <div class="container">
+                    <div class="row align-items-center">
+                        <div class="col-lg-8">
+                            <div class="copyright_text">
+                                <P><!-- Link back to Colorlib can't be removed. Template is licensed under CC BY 3.0. -->
+Copyright &copy;<script>document.write(new Date().getFullYear());</script> All rights reserved | This template is made with <i class="ti-heart" aria-hidden="true"></i> by <a href="https://colorlib.com" target="_blank">Colorlib</a>
+<!-- Link back to Colorlib can't be removed. Template is licensed under CC BY 3.0. --></P>
+                            </div>
+                        </div>
+                        <div class="col-lg-4">
+                            <div class="footer_icon social_icon">
+                                <ul class="list-unstyled">
+                                    <li><a href="#" class="single_social_icon" aria-label="Discord"><i class="fab fa-discord"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="Instagram"><i class="fab fa-instagram"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="YouTube"><i class="fab fa-youtube"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="Twitter"><i class="fab fa-twitter"></i></a></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </footer>
+        <!--::footer_part end::-->
+    </div>
+
+
+    <!-- jquery plugins here-->
+    <script src="js/jquery-1.12.1.min.js"></script>
+    <!-- popper js -->
+    <script src="js/popper.min.js"></script>
+    <!-- bootstrap js -->
+    <script src="js/bootstrap.min.js"></script>
+    <!-- easing js -->
+    <script src="js/jquery.magnific-popup.js"></script>
+    <!-- swiper js -->
+    <script src="js/swiper.min.js"></script>
+    <!-- swiper js -->
+    <script src="js/masonry.pkgd.js"></script>
+    <!-- particles js -->
+    <script src="js/owl.carousel.min.js"></script>
+    <script src="js/jquery.nice-select.min.js"></script>
+    <!-- slick js -->
+    <script src="js/slick.min.js"></script>
+    <script src="js/jquery.counterup.min.js"></script>
+    <script src="js/waypoints.min.js"></script>
+    <script src="js/contact.js"></script>
+    <script src="js/jquery.ajaxchimp.min.js"></script>
+    <script src="js/jquery.form.js"></script>
+    <script src="js/jquery.validate.min.js"></script>
+    <script src="js/mail-script.js"></script>
+    <!-- custom js -->
+    <script src="js/custom.js"></script>
+</body>
+
+</html>
