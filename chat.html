@@ -33,7 +33,8 @@
       <div class="row align-items-center">
         <div class="col-lg-12">
           <nav class="navbar navbar-expand-lg navbar-light">
-            <a class="navbar-brand" href="index.html"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+            <a class="navbar-brand" href="index.html"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)">
+            </a>
             <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent"
               aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
               <span class="menu_icon"><i class="fas fa-bars"></i></span>
@@ -70,7 +71,7 @@
                   </div>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link" href="contact.html">Contact</a>
+                  <a class="nav-link" href="chat.html">Chat</a>
                 </li>
               </ul>
             </div>
@@ -89,7 +90,7 @@
         <div class="col-lg-12">
           <div class="breadcrumb_iner text-center">
             <div class="breadcrumb_iner_item">
-              <h2>contact</h2>
+              <h2>Chat</h2>
             </div>
           </div>
         </div>
@@ -98,103 +99,37 @@
   </section>
   <!-- breadcrumb start-->
 
-  <!-- ================ contact section start ================= -->
-  <section class="contact-section section_padding">
+  <!-- ================ chat section start ================= -->
+  <section class="contact-section section_padding uec-contact-dark">
     <div class="container">
-      <div class="d-none d-sm-block mb-5 pb-4">
-        <div id="map" style="height: 480px;"></div>
-        <script>
-          function initMap() {
-            var uluru = {
-              lat: -25.363,
-              lng: 131.044
-            };
-            var grayStyles = [{
-                featureType: "all",
-                stylers: [{
-                    saturation: -90
-                  },
-                  {
-                    lightness: 50
-                  }
-                ]
-              },
-              {
-                elementType: 'labels.text.fill',
-                stylers: [{
-                  color: '#ccdee9'
-                }]
-              }
-            ];
-            var map = new google.maps.Map(document.getElementById('map'), {
-              center: {
-                lat: -31.197,
-                lng: 150.744
-              },
-              zoom: 9,
-              styles: grayStyles,
-              scrollwheel: false
-            });
-          }
-        </script>
-        <script
-          src="https://maps.googleapis.com/maps/api/js?key=AIzaSyDpfS1oRGreGSBU5HHjMmQ3o5NLw7VdJ6I&callback=initMap">
-        </script>
-      </div>
-
-      <div class="row">
-        <div class="col-12">
-          <h2 class="contact-title">Get in Touch</h2>
-        </div>
+      <div class="row justify-content-center">
         <div class="col-lg-8">
-          <form class="form-contact contact_form" action="contact_process.php" method="post" id="contactForm"
-            novalidate="novalidate">
-            <div class="row">
-              <div class="col-12">
-                <div class="form-group">
+          <div class="uec-chat-box" id="uecChat">
+            <div class="uec-chat-header">
+              <div class="uec-chat-agent">
+                <h4>UEC Global Chat</h4>
+              </div>
+              <input type="text" id="uecChatName" class="uec-name-input"
+                placeholder="Your IGN / Name" maxlength="24" aria-label="Your IGN or Name">
+            </div>
 
-                  <textarea class="form-control w-100" name="message" id="message" cols="30" rows="9"
-                    onfocus="this.placeholder = ''" onblur="this.placeholder = 'Enter Message'"
-                    placeholder='Enter Message'></textarea>
-                </div>
-              </div>
-              <div class="col-sm-6">
-                <div class="form-group">
-                  <input class="form-control" name="name" id="name" type="text" onfocus="this.placeholder = ''"
-                    onblur="this.placeholder = 'Enter your name'" placeholder='Enter your name'>
-                </div>
-              </div>
-              <div class="col-sm-6">
-                <div class="form-group">
-                  <input class="form-control" name="email" id="email" type="email" onfocus="this.placeholder = ''"
-                    onblur="this.placeholder = 'Enter email address'" placeholder='Enter email address'>
-                </div>
-              </div>
-              <div class="col-12">
-                <div class="form-group">
-                  <input class="form-control" name="subject" id="subject" type="text" onfocus="this.placeholder = ''"
-                    onblur="this.placeholder = 'Enter Subject'" placeholder='Enter Subject'>
-                </div>
+            <div class="uec-chat-messages" id="uecChatMessages" aria-live="polite">
+              <div class="uec-chat-status" id="uecChatStatus">
+                Welcome to UEC Global Chat. Set your IGN above and say hello.
               </div>
             </div>
-            <div class="form-group mt-3">
-              <button type="submit" class="button-contactForm btn_1">Send Message </button>
-            </div>
-          </form>
-        </div>
-        <div class="col-lg-4">
-          <div class="media contact-info">
-            <span class="contact-info__icon"><i class="ti-email"></i></span>
-            <div class="media-body">
-              <h3><a href="mailto:uniteesportscommunity@gmail.com">uniteesportscommunity@gmail.com</a></h3>
-              <p>Send us your query anytime!</p>
-            </div>
+
+            <form class="uec-chat-input-bar" id="uecChatForm" autocomplete="off">
+              <input type="text" id="uecChatInput" class="uec-chat-input"
+                placeholder="Type a message..." maxlength="400" aria-label="Chat message">
+              <button type="submit" class="btn_1 uec-chat-send">Send</button>
+            </form>
           </div>
         </div>
       </div>
     </div>
   </section>
-  <!-- ================ contact section end ================= -->
+  <!-- ================ chat section end ================= -->
 
   <!--::footer_part start::-->
   <footer class="footer_part black">
@@ -203,12 +138,10 @@
         <div class="row">
           <div class="col-sm-6 col-lg-3">
             <div class="single_footer_part">
-              <a href="index.html" class="footer_logo_iner"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+              <a href="index.html" class="footer_logo_iner"> <img src="img/UEC-logo.png"
+                  alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
               <h4>UNITE ESPORTS COMMUNITY(UEC)</h4>
-              <p>Heaven fruitful doesn't over lesser days appear creeping seasons so behold bearing
-                days
-                open
-              </p>
+              <p>PLAY. COMPETE. UNITE.</p>
             </div>
           </div>
           <div class="col-sm-6 col-lg-3">
@@ -226,18 +159,14 @@
                 <li><a href="index.html#games">Games</a></li>
                 <li><a href="tournaments.html">Tournaments</a></li>
                 <li><a href="gallery.html">Gallery</a></li>
-                <li><a href="contact.html">Contact</a></li>
+                <li><a href="chat.html">Chat</a></li>
               </ul>
             </div>
           </div>
           <div class="col-sm-6 col-lg-3">
             <div class="single_footer_part">
               <h4>Newsletter</h4>
-              <p>Heaven fruitful doesn't over lesser in days. Appear creeping seasons deve behold
-                bearing
-                days
-                open
-              </p>
+              <p>Stay updated on upcoming events and community announcements.</p>
               <div id="mc_embed_signup">
                 <form target="_blank"
                   action="https://spondonit.us12.list-manage.com/subscribe/post?u=1462626880ade1ac87bd9c93a&amp;id=92a4423d01"
@@ -260,7 +189,10 @@
         <div class="row align-items-center">
           <div class="col-lg-8">
             <div class="copyright_text">
-              <p>Copyright &copy;<script>document.write(new Date().getFullYear());</script> UNITE ESPORTS COMMUNITY(UEC). All rights reserved.</p>
+              <p>Copyright &copy;
+                <script>document.write(new Date().getFullYear());</script> UNITE ESPORTS COMMUNITY(UEC). All rights
+                reserved.
+              </p>
             </div>
           </div>
           <div class="col-lg-4">
@@ -298,6 +230,8 @@
   <script src="js/slick.min.js"></script>
   <script src="js/jquery.counterup.min.js"></script>
   <script src="js/waypoints.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/contact.js"></script>
   <script src="js/jquery.ajaxchimp.min.js"></script>
   <script src="js/jquery.form.js"></script>
