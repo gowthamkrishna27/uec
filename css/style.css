@@ -3416,7 +3416,7 @@ ul {
 /**************** upcomming war css start ****************/
 /* line 2, ../../01 cl html template/03_jun 2019/186_Gaiming_html/sass/_upcomming_war.scss */
 .upcomming_war {
-  background-image: url(../img/event_bg.png);
+  background-image: url(../img/ff-event-bg.png);
   background-size: 90%;
   background-repeat: no-repeat;
   background-position: bottom;
@@ -6410,10 +6410,30 @@ h6 {
 
 /* line 1, ../../01 cl html template/03_jun 2019/186_Gaiming_html/sass/_breadcrumb.scss */
 .breadcrumb_bg {
-  background-image: url("../img/breadcrumb.png");
-  background-position: center;
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(11, 17, 31, 0.45) 0%, rgba(11, 17, 31, 0.68) 100%), url("../galleryimges/bgmi/bgmi3.jpg");
+  background-position: center 12%;
   background-repeat: no-repeat;
   background-size: cover;
+}
+
+.breadcrumb_bg .container {
+  position: relative;
+  z-index: 2;
+}
+
+.breadcrumb_bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("../galleryimges/bgmi/bgmi3-depth.png");
+  background-position: center 12%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.75));
 }
 
 /* line 5, ../../01 cl html template/03_jun 2019/186_Gaiming_html/sass/_breadcrumb.scss */
