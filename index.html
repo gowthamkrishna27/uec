@@ -66,11 +66,13 @@
                 transform: translate(-50%, -50%) scale(0.2);
                 opacity: 0.65;
             }
+
             100% {
                 transform: translate(-50%, -50%) scale(1.25);
                 opacity: 0;
             }
         }
+
         .live_stareams .live_stareams_slide .live_stareams_slide_img img {
             object-fit: cover;
         }
@@ -85,7 +87,8 @@
                 <div class="row align-items-center">
                     <div class="col-lg-12">
                         <nav class="navbar navbar-expand-lg navbar-light">
-                            <a class="navbar-brand" href="index.html"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+                            <a class="navbar-brand" href="index.html"> <img src="img/UEC-logo.png"
+                                    alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
                             <button class="navbar-toggler" type="button" data-toggle="collapse"
                                 data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
                                 aria-expanded="false" aria-label="Toggle navigation">
@@ -94,34 +97,27 @@
 
                             <div class="collapse navbar-collapse main-menu-item" id="navbarSupportedContent">
                                 <ul class="navbar-nav">
-                                    <li class="nav-item">
+                                    <li class="nav-item active">
                                         <a class="nav-link" href="index.html">Home</a>
                                     </li>
                                     <li class="nav-item">
-                                        <a class="nav-link" href="gallery.html">gallery</a>
+                                        <a class="nav-link" href="gallery.html">Gallery</a>
                                     </li>
                                     <li class="nav-item">
-                                        <a class="nav-link" href="tournaments.html">tournaments</a>
+                                        <a class="nav-link" href="tournaments.html">Tournaments</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link" href="blog.html">Blog</a>
                                     </li>
                                     <li class="nav-item dropdown">
-                                        <a class="nav-link dropdown-toggle" href="blog.html" id="navbarDropdown"
+                                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown1"
                                             role="button" data-toggle="dropdown" aria-haspopup="true"
                                             aria-expanded="false">
-                                            Blog
-                                        </a>
-                                        <div class="dropdown-menu" aria-labelledby="navbarDropdown">
-                                            <a class="dropdown-item" href="blog.html"> blog</a>
-                                            <a class="dropdown-item" href="single-blog.html">Single blog</a>
-                                        </div>
-                                    </li>
-                                    <li class="nav-item dropdown">
-                                        <a class="nav-link dropdown-toggle" href="blog.html" id="navbarDropdown1"
-                                            role="button" data-toggle="dropdown" aria-haspopup="true"
-                                            aria-expanded="false">
-                                            pages
+                                            Pages
                                         </a>
                                         <div class="dropdown-menu" aria-labelledby="navbarDropdown1">
-                                            <a class="dropdown-item" href="elements.html">Elements</a>
+                                            <a class="dropdown-item" href="team.html">Team</a>
+                                            <a class="dropdown-item" href="social-media.html">Social Media</a>
                                         </div>
                                     </li>
                                     <li class="nav-item">
@@ -129,7 +125,7 @@
                                     </li>
                                 </ul>
                             </div>
-                            <a href="#" class="btn_1 d-none d-sm-block">Join Now</a>
+                            <a href="#" class="btn_1 d-none d-sm-block uec-join-btn uec-nav-join">Join Now</a>
                         </nav>
                     </div>
                 </div>
@@ -144,12 +140,14 @@
                     <div class="col-lg-6 col-md-8">
                         <div class="banner_text">
                             <div class="banner_text_iner">
-                                <p class="mb-2 text-uppercase" style="font-weight: 600; letter-spacing: 2px; margin-bottom: 12px;">INDEPENDENT ESPORTS COMMUNITY</p>
+                                <p class="mb-2 text-uppercase"
+                                    style="font-weight: 600; letter-spacing: 2px; margin-bottom: 12px;">INDEPENDENT
+                                    ESPORTS COMMUNITY</p>
                                 <h1>PLAY. COMPETE. UNITE.</h1>
                                 <h4 class="text-white mb-3">YOUR GAME. YOUR TEAM. YOUR COMMUNITY.</h4>
                                 <p>A growing esports community bringing college gamers together through competitive
                                     gaming, teamwork and tournaments.</p>
-                                <a href="#join" class="btn_1">JOIN COMMUNITY</a>
+                                <a href="#join" class="btn_1 uec-join-btn">JOIN COMMUNITY</a>
                                 <a href="#games" class="btn_2 ml-2">EXPLORE GAMES</a>
                             </div>
                         </div>
@@ -183,12 +181,14 @@
                 <div class="row no-gutters align-items-end">
                     <div class="col-6 uec-squad-left">
                         <div class="learning_img" style="margin-top: 0;">
-                            <img src="img/uec-characters.png" alt="Free Fire MAX squad" style="width: 100%; height: auto; display: block;">
+                            <img src="img/uec-characters.png" alt="Free Fire MAX squad"
+                                style="width: 100%; height: auto; display: block;">
                         </div>
                     </div>
                     <div class="col-6 uec-squad-right">
                         <div class="learning_img" style="margin-top: 0;">
-                            <img src="img/uec-bgmi-squad.png" alt="BGMI squad" style="width: 100%; height: auto; display: block;">
+                            <img src="img/uec-bgmi-squad.png" alt="BGMI squad"
+                                style="width: 100%; height: auto; display: block;">
                         </div>
                     </div>
                 </div>
@@ -213,65 +213,83 @@
                         <div class="live_stareams_slide owl-carousel">
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/bgmi/bgmi1.jpg" alt="BGMI">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">BGMI</h3>
-                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in
+                                        intense battles.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/free%20fire/ff.jpg" alt="FREE FIRE MAX">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">FREE FIRE MAX</h3>
-                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate
+                                        the competition.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/bgmi/bgmi2.jpg" alt="BGMI">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">BGMI</h3>
-                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in
+                                        intense battles.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/free%20fire/ff1.jpg" alt="FREE FIRE MAX">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">FREE FIRE MAX</h3>
-                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate
+                                        the competition.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/bgmi/bgmi3.jpg" alt="BGMI">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">BGMI</h3>
-                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in
+                                        intense battles.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/free%20fire/ff2.jpg" alt="FREE FIRE MAX">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">FREE FIRE MAX</h3>
-                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate
+                                        the competition.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/bgmi/bgmi4.jpg" alt="BGMI">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">BGMI</h3>
-                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in intense battles.</p>
+                                    <p class="text-white mb-0">Build your squad, develop your strategy and compete in
+                                        intense battles.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/free%20fire/ff3.jpg" alt="FREE FIRE MAX">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">FREE FIRE MAX</h3>
-                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate
+                                        the competition.</p>
                                 </div>
                             </div>
                             <div class="live_stareams_slide_img">
                                 <img src="galleryimges/free%20fire/ff4.jpg" alt="FREE FIRE MAX">
-                                <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
+                                <div
+                                    style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px; background: rgba(0, 0, 0, 0.7); z-index: 2;">
                                     <h3 class="text-white mb-2">FREE FIRE MAX</h3>
-                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate the competition.</p>
+                                    <p class="text-white mb-0">Showcase your skills, connect with teammates and dominate
+                                        the competition.</p>
                                 </div>
                             </div>
                         </div>
@@ -288,9 +306,11 @@
                     <div class="col-lg-8">
                         <div class="section_tittle text-center mb-0">
                             <h2>THE COMPETITION STARTS HERE.</h2>
-                            <p class="text-white mt-4 mb-4">Get ready for exciting community tournaments, competitive matches
+                            <p class="text-white mt-4 mb-4">Get ready for exciting community tournaments, competitive
+                                matches
                                 and opportunities to showcase your gaming skills.</p>
-                            <p class="mt-3 mb-0" style="font-weight: 600; letter-spacing: 1px;">UPCOMING EVENTS – COMING SOON.</p>
+                            <p class="mt-3 mb-0" style="font-weight: 600; letter-spacing: 1px;">UPCOMING EVENTS – COMING
+                                SOON.</p>
                         </div>
                     </div>
                 </div>
@@ -315,7 +335,7 @@
                         <div class="col-10 col-sm-8 col-lg-5">
                             <div class="upcomming_war_counter text-center">
                                 <h2>UNITE ESPORTS COMMUNITY</h2>
-                                <a href="chat.html" class="btn_1 mt-3">BECOME A MEMBER.</a>
+                                <a href="chat.html" class="btn_1 mt-3 uec-join-btn">BECOME A MEMBER.</a>
                             </div>
                         </div>
                     </div>
@@ -347,7 +367,8 @@
                                 </ul>
                             </div>
                             <div class="mt-auto">
-                                <a href="chat.html" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">BECOME A MEMBER</a>
+                                <a href="chat.html" class="btn_2 uec-join-btn"
+                                    style="padding: 15px 24px; white-space: nowrap;">BECOME A MEMBER</a>
                             </div>
                         </div>
                     </div>
@@ -363,7 +384,8 @@
                                 </ul>
                             </div>
                             <div class="mt-auto">
-                                <a href="#tournaments" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">VIEW TOURNAMENTS</a>
+                                <a href="#tournaments" class="btn_2"
+                                    style="padding: 15px 24px; white-space: nowrap;">VIEW TOURNAMENTS</a>
                             </div>
                         </div>
                     </div>
@@ -379,7 +401,8 @@
                                 </ul>
                             </div>
                             <div class="mt-auto">
-                                <a href="chat.html" class="btn_2" style="padding: 15px 24px; white-space: nowrap;">JOIN COMMUNITY</a>
+                                <a href="chat.html" class="btn_2 uec-join-btn"
+                                    style="padding: 15px 24px; white-space: nowrap;">JOIN COMMUNITY</a>
                             </div>
                         </div>
                     </div>
@@ -395,7 +418,8 @@
                     <div class="row">
                         <div class="col-sm-6 col-lg-3">
                             <div class="single_footer_part">
-                                <a href="index.html" class="footer_logo_iner"> <img src="img/UEC-logo.png" alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
+                                <a href="index.html" class="footer_logo_iner"> <img src="img/UEC-logo.png"
+                                        alt="UNITE ESPORTS COMMUNITY(UEC)"> </a>
                                 <h4>UNITE ESPORTS COMMUNITY</h4>
                                 <p>PLAY. COMPETE. UNITE.</p>
                             </div>
@@ -447,16 +471,23 @@
                     <div class="row align-items-center">
                         <div class="col-lg-8">
                             <div class="copyright_text">
-                                <p>Copyright &copy;<script>document.write(new Date().getFullYear());</script> UNITE ESPORTS COMMUNITY(UEC). All rights reserved.</p>
+                                <p>Copyright &copy;
+                                    <script>document.write(new Date().getFullYear());</script> UNITE ESPORTS
+                                    COMMUNITY(UEC). All rights reserved.
+                                </p>
                             </div>
                         </div>
                         <div class="col-lg-4">
                             <div class="footer_icon social_icon">
                                 <ul class="list-unstyled">
-                                    <li><a href="#" class="single_social_icon" aria-label="Discord"><i class="fab fa-discord"></i></a></li>
-                                    <li><a href="#" class="single_social_icon" aria-label="Instagram"><i class="fab fa-instagram"></i></a></li>
-                                    <li><a href="#" class="single_social_icon" aria-label="YouTube"><i class="fab fa-youtube"></i></a></li>
-                                    <li><a href="#" class="single_social_icon" aria-label="Twitter"><i class="fab fa-twitter"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="Discord"><i
+                                                class="fab fa-discord"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="Instagram"><i
+                                                class="fab fa-instagram"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="YouTube"><i
+                                                class="fab fa-youtube"></i></a></li>
+                                    <li><a href="#" class="single_social_icon" aria-label="Twitter"><i
+                                                class="fab fa-twitter"></i></a></li>
                                 </ul>
                             </div>
                         </div>
@@ -487,7 +518,11 @@
     <script src="js/slick.min.js"></script>
     <script src="js/jquery.counterup.min.js"></script>
     <script src="js/waypoints.min.js"></script>
-    <script src="js/contact.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="js/uec-auth.js"></script>
+    <script src="js/chat.js"></script>
     <script src="js/jquery.ajaxchimp.min.js"></script>
     <script src="js/jquery.form.js"></script>
     <script src="js/jquery.validate.min.js"></script>
