@@ -446,3 +446,28 @@ async def test_razorpay_tournament_payment_flow(tmp_path: Path, monkeypatch) -> 
         transport=httpx.ASGITransport(app=unconfigured_app), base_url="http://testserver"
     ) as client:
         assert (await client.post("/api/create-order", json={"amount": 5000})).status_code == 401
+
+
+def test_verify_firebase_token_without_service_account(tmp_path: Path, monkeypatch) -> None:
+    from backend import auth as auth_module
+
+    cfg = _make_settings(tmp_path)
+    cfg.firebase_service_account_json = ""
+    cfg.firebase_service_account_path = tmp_path / "missing.json"
+
+    monkeypatch.setattr(
+        auth_module.google_id_token,
+        "verify_firebase_token",
+        lambda token, req, audience=None, clock_skew_in_seconds=0: {
+            "sub": "uid_public_1",
+            "name": "PublicUser",
+            "email": "admin@uec.gg",
+            "email_verified": True,
+            "picture": "https://example.com/p.png",
+        }
+        if token == "pub-tok" and audience == "uec-test-project" and clock_skew_in_seconds == 60
+        else (_ for _ in ()).throw(ValueError("bad token")),
+    )
+    user = auth_module.verify_firebase_id_token("pub-tok", cfg)
+    assert user["uid"] == "uid_public_1"
+    assert user["isAdmin"] is True

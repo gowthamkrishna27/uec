@@ -10,10 +10,13 @@ import firebase_admin
 from fastapi import HTTPException, Request, status
 from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token as google_id_token
 
 from .config import Settings
 
 logger = logging.getLogger("uec.auth")
+_google_request = google_requests.Request()
 
 
 def _b64_encode(raw: bytes) -> str:
@@ -129,9 +132,18 @@ def verify_firebase_id_token(id_token: str, cfg: Settings) -> Dict[str, Any]:
             detail="Firebase is not configured on the backend.",
         )
 
-    fb_app = get_firebase_app(cfg)
+    has_service_account = bool(cfg.firebase_service_account_json or cfg.firebase_service_account_path.is_file())
     try:
-        decoded = firebase_auth.verify_id_token(id_token, app=fb_app, clock_skew_seconds=60)
+        if has_service_account:
+            fb_app = get_firebase_app(cfg)
+            decoded = firebase_auth.verify_id_token(id_token, app=fb_app, clock_skew_seconds=60)
+        else:
+            decoded = google_id_token.verify_firebase_token(
+                id_token,
+                _google_request,
+                audience=cfg.firebase_project_id,
+                clock_skew_in_seconds=60,
+            )
     except Exception as exc:
         logger.warning("Firebase ID token verification failed (%s): %s", type(exc).__name__, exc)
         raise HTTPException(
@@ -139,12 +151,16 @@ def verify_firebase_id_token(id_token: str, cfg: Settings) -> Dict[str, Any]:
             detail=f"Invalid or expired Firebase ID token ({type(exc).__name__}: {exc}).",
         ) from exc
 
+    uid = str(decoded.get("uid") or decoded.get("user_id") or decoded.get("sub") or "").strip()
+    if not uid:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase token missing uid.")
+
     email = str(decoded.get("email") or "").strip().lower()
     if email and decoded.get("email_verified") is False:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google email not verified.")
 
     return {
-        "uid": decoded["uid"],
+        "uid": uid,
         "name": _format_ign(decoded.get("name"), email),
         "email": email,
         "photoURL": str(decoded.get("picture") or ""),
