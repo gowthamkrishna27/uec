@@ -1,0 +1,92 @@
+import os
+import secrets
+from pathlib import Path
+from typing import Dict, Set
+
+BASE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BASE_DIR.parent
+
+
+def _load_env_file(env_path: Path) -> None:
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+_load_env_file(BASE_DIR / ".env")
+_load_env_file(ROOT_DIR / ".env")
+
+
+def _get_session_secret() -> str:
+    env_secret = os.getenv("UEC_SESSION_SECRET", "").strip()
+    if env_secret:
+        return env_secret
+    secret_file = BASE_DIR / ".dev_secret"
+    if secret_file.is_file():
+        saved = secret_file.read_text(encoding="utf-8").strip()
+        if saved:
+            return saved
+    generated = secrets.token_urlsafe(32)
+    secret_file.write_text(generated, encoding="utf-8")
+    return generated
+
+
+class Settings:
+    def __init__(self) -> None:
+        self.firebase_api_key: str = os.getenv("UEC_FIREBASE_API_KEY", "").strip()
+        self.firebase_auth_domain: str = os.getenv("UEC_FIREBASE_AUTH_DOMAIN", "").strip()
+        self.firebase_project_id: str = os.getenv("UEC_FIREBASE_PROJECT_ID", "").strip()
+        self.firebase_storage_bucket: str = os.getenv("UEC_FIREBASE_STORAGE_BUCKET", "").strip()
+        self.firebase_messaging_sender_id: str = os.getenv("UEC_FIREBASE_MESSAGING_SENDER_ID", "").strip()
+        self.firebase_app_id: str = os.getenv("UEC_FIREBASE_APP_ID", "").strip()
+
+        sa_path_raw = os.getenv("UEC_FIREBASE_SERVICE_ACCOUNT_PATH", str(BASE_DIR / "serviceAccountKey.json")).strip()
+        sa_path = Path(sa_path_raw)
+        if not sa_path.is_absolute():
+            sa_path = ROOT_DIR / sa_path
+        self.firebase_service_account_path: Path = sa_path
+        self.firebase_service_account_json: str = os.getenv("UEC_FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+
+        admin_raw = os.getenv("UEC_ADMIN_EMAILS", "uniteesportscommunity@gmail.com")
+        self.admin_emails: Set[str] = {
+            e.strip().lower() for e in admin_raw.split(",") if e.strip()
+        }
+
+        self.session_secret: str = _get_session_secret()
+        self.session_cookie_name: str = "uec_session"
+        self.session_max_age: int = 60 * 60 * 24 * 14
+        self.cookie_secure: bool = os.getenv("UEC_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+        self.db_backend: str = os.getenv("UEC_DB_BACKEND", "auto").strip().lower()
+        self.db_path: Path = Path(os.getenv("UEC_DB_PATH", str(BASE_DIR / "uec.db")))
+        self.frontend_dir: Path = Path(os.getenv("UEC_FRONTEND_DIR", str(ROOT_DIR / "frontend")))
+        origins_raw = os.getenv(
+            "UEC_ALLOW_ORIGINS",
+            "http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500",
+        )
+        self.allow_origins = [o.strip() for o in origins_raw.split(",") if o.strip()]
+
+    @property
+    def firebase_config(self) -> Dict[str, str]:
+        return {
+            "apiKey": self.firebase_api_key,
+            "authDomain": self.firebase_auth_domain,
+            "projectId": self.firebase_project_id,
+            "storageBucket": self.firebase_storage_bucket,
+            "messagingSenderId": self.firebase_messaging_sender_id,
+            "appId": self.firebase_app_id,
+        }
+
+    @property
+    def firebase_enabled(self) -> bool:
+        return bool(self.firebase_api_key and self.firebase_auth_domain and self.firebase_project_id)
+
+
+settings = Settings()

@@ -101,7 +101,7 @@
         <div class="container">
             <div class="row">
                 <div class="col-lg-8 mb-5 mb-lg-0">
-                    <div class="blog_left_sidebar">
+                    <div class="blog_left_sidebar" id="uecBlogList">
                         <article class="blog_item">
                             <div class="blog_details">
                                 <h2>No posts yet</h2>
@@ -113,10 +113,10 @@
                 <div class="col-lg-4">
                     <div class="blog_right_sidebar">
                         <aside class="single_sidebar_widget search_widget">
-                            <form action="#">
+                            <form id="uecBlogSearchForm" action="#">
                                 <div class="form-group">
                                     <div class="input-group mb-3">
-                                        <input type="text" class="form-control" placeholder='Search Keyword'
+                                        <input type="text" id="uecBlogSearchInput" class="form-control" placeholder='Search Keyword'
                                             onfocus="this.placeholder = ''"
                                             onblur="this.placeholder = 'Search Keyword'">
                                         <div class="input-group-append">
@@ -135,25 +135,25 @@
                                 <li>
                                     <a href="#" class="d-flex">
                                         <p>BGMI</p>
-                                        <p>(0)</p>
+                                        <p data-uec-cat="BGMI">(0)</p>
                                     </a>
                                 </li>
                                 <li>
                                     <a href="#" class="d-flex">
                                         <p>Free Fire MAX</p>
-                                        <p>(0)</p>
+                                        <p data-uec-cat="Free Fire MAX">(0)</p>
                                     </a>
                                 </li>
                                 <li>
                                     <a href="#" class="d-flex">
                                         <p>Tournaments</p>
-                                        <p>(0)</p>
+                                        <p data-uec-cat="Tournaments">(0)</p>
                                     </a>
                                 </li>
                                 <li>
                                     <a href="#" class="d-flex">
                                         <p>Community</p>
-                                        <p>(0)</p>
+                                        <p data-uec-cat="Community">(0)</p>
                                     </a>
                                 </li>
                             </ul>
@@ -161,7 +161,9 @@
 
                         <aside class="single_sidebar_widget popular_post_widget">
                             <h3 class="widget_title">Recent Post</h3>
-                            <p class="mb-0">No recent posts yet.</p>
+                            <div id="uecBlogRecent">
+                                <p class="mb-0">No recent posts yet.</p>
+                            </div>
                         </aside>
 
                         <aside class="single_sidebar_widget tag_cloud_widget">
@@ -209,7 +211,7 @@
                     <div class="col-sm-6 col-lg-3">
                         <div class="single_footer_part">
                             <h4>Contact Info</h4>
-                            <p>Email : uniteesportscommunity@gmail.com</p>
+                            <p data-uec-email>Email : uniteesportscommunity@gmail.com</p>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
@@ -289,10 +291,8 @@
     <script src="js/slick.min.js"></script>
     <script src="js/jquery.counterup.min.js"></script>
     <script src="js/waypoints.min.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
     <script src="js/uec-auth.js"></script>
+    <script src="js/uec-site.js"></script>
     <script src="js/chat.js"></script>
     <script src="js/jquery.ajaxchimp.min.js"></script>
     <script src="js/jquery.form.js"></script>

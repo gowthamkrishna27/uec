@@ -1,0 +1,149 @@
+import sqlite3
+from pathlib import Path
+
+import httpx
+import pytest
+
+from backend import main as main_module
+from backend.config import Settings
+from backend.db import SQLiteStore
+from backend.firestore_store import FirestoreStore
+
+
+def _make_settings(tmp_path: Path, project_id: str = "uec-test-project") -> Settings:
+    cfg = Settings()
+    cfg.firebase_api_key = "test-api-key"
+    cfg.firebase_auth_domain = f"{project_id}.firebaseapp.com"
+    cfg.firebase_project_id = project_id
+    cfg.firebase_app_id = "1:12345:web:abcdef"
+    cfg.admin_emails = {"admin@uec.gg"}
+    cfg.session_secret = "test-secret-key-for-uec-pytest"
+    cfg.db_backend = "sqlite"
+    cfg.db_path = tmp_path / "test_uec.db"
+    return cfg
+
+
+def test_store_interfaces_match() -> None:
+    required_methods = [
+        "init",
+        "upsert_member",
+        "is_member_banned",
+        "list_members",
+        "set_member_banned",
+        "insert_message",
+        "get_recent_messages",
+        "delete_message",
+        "clear_messages",
+        "get_site_settings",
+        "update_site_settings",
+        "list_tournaments",
+        "create_tournament",
+        "update_tournament_status",
+        "delete_tournament",
+        "list_blog_posts",
+        "create_blog_post",
+        "delete_blog_post",
+        "list_team_members",
+        "create_team_member",
+        "delete_team_member",
+        "get_stats",
+    ]
+    for name in required_methods:
+        assert callable(getattr(SQLiteStore, name))
+        assert callable(getattr(FirestoreStore, name))
+
+
+@pytest.mark.asyncio
+async def test_health_config_and_static_routes(tmp_path: Path) -> None:
+    app = main_module.create_app(_make_settings(tmp_path))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        health = await client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json() == {"status": "ok", "dbBackend": "sqlite"}
+
+        site_data = await client.get("/api/site-data")
+        assert site_data.status_code == 200
+        payload = site_data.json()
+        assert payload["settings"]["heroTitle"] == "PLAY. COMPETE. UNITE."
+        assert len(payload["team"]) == 4
+
+        home = await client.get("/")
+        assert home.status_code == 200
+        assert "UNITE ESPORTS COMMUNITY" in home.text
+
+
+@pytest.mark.asyncio
+async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatch) -> None:
+    fake_users = {
+        "member-token": {
+            "uid": "uid_member_1",
+            "name": "PlayerOne",
+            "email": "player@uec.gg",
+            "photoURL": "",
+            "isAdmin": False,
+        },
+        "admin-token": {
+            "uid": "uid_admin_1",
+            "name": "AdminLead",
+            "email": "admin@uec.gg",
+            "photoURL": "",
+            "isAdmin": True,
+        },
+    }
+
+    def fake_verify_firebase_id_token(id_token: str, cfg: Settings):
+        assert id_token in fake_users
+        return dict(fake_users[id_token])
+
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", fake_verify_firebase_id_token)
+    cfg = _make_settings(tmp_path)
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as member_client:
+        login = await member_client.post("/api/auth/firebase", json={"id_token": "member-token"})
+        assert login.status_code == 200
+        assert (await member_client.get("/api/admin/overview")).status_code == 403
+
+        sent = await member_client.post("/api/chat/messages", json={"text": "BGMI scrims tonight?"})
+        assert sent.status_code == 201
+        msg_id = sent.json()["message"]["id"]
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as admin_client:
+        assert (await admin_client.post("/api/auth/firebase", json={"id_token": "admin-token"})).status_code == 200
+
+        upd = await admin_client.put(
+            "/api/admin/settings",
+            json={"announcement": "Finals this Sunday!", "chatEnabled": False},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["settings"]["announcement"] == "Finals this Sunday!"
+
+        t_res = await admin_client.post(
+            "/api/admin/tournaments",
+            json={"title": "UEC Cup", "game": "BGMI", "schedule": "Sun 6 PM", "status": "Open"},
+        )
+        assert t_res.status_code == 201
+        b_res = await admin_client.post(
+            "/api/admin/blog",
+            json={"title": "Season 1", "category": "BGMI", "summary": "Registration is open."},
+        )
+        assert b_res.status_code == 201
+        tm_res = await admin_client.post(
+            "/api/admin/team",
+            json={"name": "CaptainX", "role": "IGL", "bio": "Leads BGMI squad"},
+        )
+        assert tm_res.status_code == 201
+
+        assert (await admin_client.delete(f"/api/admin/messages/{msg_id}")).status_code == 200
+        assert (await admin_client.post("/api/admin/members/uid_member_1/ban", json={"banned": True})).status_code == 200
+
+        site_after = (await admin_client.get("/api/site-data")).json()
+        assert len(site_after["tournaments"]) == 1
+        assert len(site_after["blog"]) == 1
+        assert len(site_after["team"]) == 5
+
+    with sqlite3.connect(str(cfg.db_path)) as conn:
+        row = conn.execute("SELECT is_banned FROM members WHERE uid = ?", ("uid_member_1",)).fetchone()
+        assert row == (1,)

@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <title>Admin Command Center — UEC</title>
+    <link rel="icon" href="img/UEC-logo.png">
+    <link rel="stylesheet" href="css/bootstrap.min.css">
+    <link rel="stylesheet" href="css/all.css">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body class="uec-admin-page">
+    <header class="uec-admin-topbar">
+        <div class="uec-admin-brand">
+            <button type="button" class="uec-admin-drawer-btn" id="uecAdminSidebarToggle"
+                aria-label="Toggle admin menu">
+                <i class="fas fa-bars"></i>
+            </button>
+            <a href="index.html" class="uec-admin-brand-link" title="Go to UEC Home">
+                <img src="img/UEC-logo.png" alt="UEC">
+                <div class="uec-admin-brand-text">
+                    <span class="uec-admin-brand-title">UEC COMMAND</span>
+                    <span class="uec-admin-brand-sub">ADMIN PORTAL</span>
+                </div>
+            </a>
+        </div>
+        <div class="uec-admin-top-actions">
+            <span class="uec-admin-user-pill d-none d-md-inline-flex" id="uecAdminEmail">Not signed in</span>
+            <a href="index.html" class="uec-admin-btn">
+                <i class="fas fa-arrow-left mr-1"></i>Live Site
+            </a>
+            <button type="button" id="uecAdminSignOut" class="uec-admin-btn uec-admin-btn-danger" hidden>Sign Out</button>
+        </div>
+    </header>
+
+    <!-- Auth Gate -->
+    <div id="uecAdminGate" class="uec-admin-gate">
+        <div class="uec-admin-gate-card">
+            <img src="img/UEC-logo.png" alt="UEC" class="uec-admin-gate-logo">
+            <h3 id="uecAdminGateTitle">UEC Command Center</h3>
+            <p id="uecAdminGateMessage">Sign in with an authorized Google admin account to manage the UEC public site.</p>
+            <button type="button" id="uecAdminSignIn" class="btn_1">Sign in with Google</button>
+        </div>
+    </div>
+
+    <!-- Admin Command Center -->
+    <div id="uecAdminWorkspace" class="uec-admin-shell" hidden>
+        <aside class="uec-admin-sidebar" id="uecAdminSidebar">
+            <div class="uec-admin-nav-group">DASHBOARD</div>
+            <button type="button" class="uec-admin-nav-btn is-active" data-tab="overview">
+                <i class="fas fa-chart-line"></i><span>Overview</span>
+            </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="site">
+                <i class="fas fa-sliders-h"></i><span>Site &amp; Social</span>
+            </button>
+
+            <div class="uec-admin-nav-group mt-3">CONTENT</div>
+            <button type="button" class="uec-admin-nav-btn" data-tab="tournaments">
+                <i class="fas fa-trophy"></i><span>Tournaments</span>
+                <span class="uec-nav-count" id="uecNavCountTournaments">0</span>
+            </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="blog">
+                <i class="fas fa-newspaper"></i><span>Blog Posts</span>
+                <span class="uec-nav-count" id="uecNavCountBlog">0</span>
+            </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="team">
+                <i class="fas fa-users"></i><span>Team Roster</span>
+                <span class="uec-nav-count" id="uecNavCountTeam">0</span>
+            </button>
+
+            <div class="uec-admin-nav-group mt-3">COMMUNITY</div>
+            <button type="button" class="uec-admin-nav-btn" data-tab="moderation">
+                <i class="fas fa-shield-alt"></i><span>Members &amp; Chat</span>
+                <span class="uec-nav-count" id="uecNavCountChat">0</span>
+            </button>
+
+            <div class="uec-admin-sidebar-footer">
+                <div class="uec-admin-nav-group">PUBLIC PAGES</div>
+                <div class="uec-sidebar-links">
+                    <a href="index.html">Home</a>
+                    <a href="chat.html">Chat</a>
+                    <a href="tournaments.html">Tournaments</a>
+                    <a href="blog.html">Blog</a>
+                    <a href="team.html">Team</a>
+                    <a href="social-media.html">Social</a>
+                </div>
+            </div>
+        </aside>
+
+        <div class="uec-admin-backdrop" id="uecAdminBackdrop"></div>
+
+        <main class="uec-admin-content">
+            <div class="uec-admin-content-head">
+                <div>
+                    <h2 id="uecAdminSectionTitle">Overview</h2>
+                    <p class="uec-admin-section-sub" id="uecAdminSectionSub">Live snapshot across your UEC website and community.</p>
+                </div>
+                <div class="d-flex align-items-center" style="gap: 10px;">
+                    <span class="uec-sync-stamp d-none d-sm-inline" id="uecLastSynced">Synced</span>
+                    <button type="button" id="uecAdminRefresh" class="uec-admin-btn">
+                        <i class="fas fa-sync-alt mr-1" id="uecRefreshIcon"></i>Refresh
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab: Overview -->
+            <section class="uec-admin-tab is-active" id="tab-overview">
+                <div class="row mb-4">
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-1" data-jump-tab="moderation">
+                            <span class="uec-admin-stat-label">Members</span>
+                            <strong id="uecStatMembers">0</strong>
+                        </button>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-2" data-jump-tab="moderation">
+                            <span class="uec-admin-stat-label">Chat Msgs</span>
+                            <strong id="uecStatMessages">0</strong>
+                        </button>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-3" data-jump-tab="tournaments">
+                            <span class="uec-admin-stat-label">Tournaments</span>
+                            <strong id="uecStatTournaments">0</strong>
+                        </button>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-4" data-jump-tab="blog">
+                            <span class="uec-admin-stat-label">Blog Posts</span>
+                            <strong id="uecStatBlog">0</strong>
+                        </button>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-5" data-jump-tab="team">
+                            <span class="uec-admin-stat-label">Team Leads</span>
+                            <strong id="uecStatTeam">0</strong>
+                        </button>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 mb-3">
+                        <button type="button" class="uec-admin-stat uec-kpi-6" data-jump-tab="moderation">
+                            <span class="uec-admin-stat-label">Banned</span>
+                            <strong id="uecStatBanned">0</strong>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel h-100">
+                            <div class="uec-admin-panel-head">
+                                <h4><i class="fas fa-bolt mr-2 text-danger"></i>Live Controls</h4>
+                            </div>
+
+                            <div class="uec-admin-row mb-3">
+                                <div class="uec-admin-row-info">
+                                    <strong>Global Chat Access</strong>
+                                    <span id="uecOverviewChatState">Active for signed-in members</span>
+                                </div>
+                                <label class="uec-switch" title="Pause or resume Global Chat">
+                                    <input type="checkbox" id="uecQuickChatSwitch" checked>
+                                    <span class="uec-switch-slider"></span>
+                                </label>
+                            </div>
+
+                            <form id="uecQuickAnnouncementForm" class="uec-quick-announce mb-3">
+                                <label class="uec-admin-label">Instant Site-Wide Announcement Bar</label>
+                                <div class="d-flex" style="gap: 8px;">
+                                    <input type="text" id="uecQuickAnnouncementInput" class="uec-admin-input"
+                                        placeholder="Type announcement (blank to clear)...">
+                                    <button type="submit" class="uec-admin-btn uec-admin-btn-primary">Update</button>
+                                </div>
+                            </form>
+
+                            <div class="uec-admin-quick-grid">
+                                <button type="button" class="uec-admin-btn" data-jump-tab="tournaments">+ Add Tournament</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="blog">+ Publish Post</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="team">+ Update Team</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="site">Edit Site Copy</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel h-100">
+                            <div class="uec-admin-panel-head">
+                                <h4>Live Chat Stream</h4>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="moderation">Open Moderation</button>
+                            </div>
+                            <div id="uecOverviewRecentChat" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Site & Social -->
+            <section class="uec-admin-tab" id="tab-site">
+                <form id="uecSiteSettingsForm">
+                    <div class="uec-admin-panel mb-4">
+                        <div class="uec-admin-panel-head">
+                            <h4>Banner, Chat &amp; Contact</h4>
+                            <button type="submit" id="uecSaveSiteBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                <i class="fas fa-save mr-1"></i>Save All Changes
+                            </button>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-5 mb-3">
+                                <label class="uec-admin-label">Announcement Banner (blank = hidden)</label>
+                                <input type="text" id="cfgAnnouncement" class="uec-admin-input" placeholder="e.g. BGMI Scrims Friday 7 PM IST">
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label class="uec-admin-label">Contact Email</label>
+                                <input type="email" id="cfgContactEmail" class="uec-admin-input">
+                            </div>
+                            <div class="col-md-3 mb-3 d-flex align-items-end">
+                                <label class="uec-admin-check w-100 justify-content-between">
+                                    <span>Global Chat Enabled</span>
+                                    <span class="uec-switch">
+                                        <input type="checkbox" id="cfgChatEnabled" checked>
+                                        <span class="uec-switch-slider"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-lg-7 mb-4">
+                            <div class="uec-admin-panel h-100">
+                                <div class="uec-admin-panel-head">
+                                    <h4>Homepage Hero &amp; About Copy</h4>
+                                </div>
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">Hero Tagline</label>
+                                        <input type="text" id="cfgHeroTagline" class="uec-admin-input">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">Hero Title</label>
+                                        <input type="text" id="cfgHeroTitle" class="uec-admin-input">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">Hero Subtitle</label>
+                                        <input type="text" id="cfgHeroSubtitle" class="uec-admin-input">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">About Title</label>
+                                        <input type="text" id="cfgAboutTitle" class="uec-admin-input">
+                                    </div>
+                                    <div class="col-12 mb-3">
+                                        <label class="uec-admin-label">Hero Description</label>
+                                        <textarea id="cfgHeroDescription" rows="2" class="uec-admin-input"></textarea>
+                                    </div>
+                                    <div class="col-12 mb-0">
+                                        <label class="uec-admin-label">About Description</label>
+                                        <textarea id="cfgAboutDescription" rows="3" class="uec-admin-input"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-5 mb-4">
+                            <div class="uec-admin-panel mb-4">
+                                <div class="uec-admin-panel-head">
+                                    <h4>Live Hero Preview</h4>
+                                </div>
+                                <div class="uec-hero-preview">
+                                    <span class="uec-preview-tag" id="prevHeroTagline">INDEPENDENT ESPORTS COMMUNITY</span>
+                                    <h3 id="prevHeroTitle">PLAY. COMPETE. UNITE.</h3>
+                                    <h6 id="prevHeroSubtitle">YOUR GAME. YOUR TEAM. YOUR COMMUNITY.</h6>
+                                    <p id="prevHeroDescription">A growing esports community bringing college gamers together.</p>
+                                </div>
+                            </div>
+
+                            <div class="uec-admin-panel">
+                                <div class="uec-admin-panel-head">
+                                    <h4>Tournaments Banner &amp; Social URLs</h4>
+                                </div>
+                                <div class="mb-2">
+                                    <label class="uec-admin-label">Tournaments Headline</label>
+                                    <input type="text" id="cfgTournamentsTitle" class="uec-admin-input">
+                                </div>
+                                <div class="mb-2">
+                                    <label class="uec-admin-label">Tournaments Subtitle</label>
+                                    <input type="text" id="cfgTournamentsSubtitle" class="uec-admin-input">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="uec-admin-label">Tournaments Status Line</label>
+                                    <input type="text" id="cfgTournamentsStatus" class="uec-admin-input">
+                                </div>
+                                <div class="mb-2">
+                                    <label class="uec-admin-label">Discord URL</label>
+                                    <input type="text" id="cfgDiscordUrl" class="uec-admin-input">
+                                </div>
+                                <div class="mb-2">
+                                    <label class="uec-admin-label">Instagram URL</label>
+                                    <input type="text" id="cfgInstagramUrl" class="uec-admin-input">
+                                </div>
+                                <div class="mb-0">
+                                    <label class="uec-admin-label">YouTube URL</label>
+                                    <input type="text" id="cfgYoutubeUrl" class="uec-admin-input">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <!-- Tab: Tournaments -->
+            <section class="uec-admin-tab" id="tab-tournaments">
+                <div class="row">
+                    <div class="col-lg-5 mb-4">
+                        <form id="uecTournamentForm" class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Create Tournament</h4>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Title</label>
+                                <input type="text" id="tTitle" class="uec-admin-input" placeholder="UEC Campus Cup #1" required>
+                            </div>
+                            <div class="row">
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Game</label>
+                                    <select id="tGame" class="uec-admin-input">
+                                        <option value="BGMI">BGMI</option>
+                                        <option value="Free Fire MAX">Free Fire MAX</option>
+                                        <option value="BGMI & Free Fire MAX">Both</option>
+                                    </select>
+                                </div>
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Status</label>
+                                    <select id="tStatus" class="uec-admin-input">
+                                        <option value="Upcoming">Upcoming</option>
+                                        <option value="Open">Open</option>
+                                        <option value="Live">Live</option>
+                                        <option value="Completed">Completed</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Schedule</label>
+                                    <input type="text" id="tSchedule" class="uec-admin-input" placeholder="Sat, 7:00 PM IST">
+                                </div>
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Format / Prize</label>
+                                    <input type="text" id="tPrize" class="uec-admin-input" placeholder="Squads · Custom Rooms">
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Registration Link (optional)</label>
+                                <input type="text" id="tRegisterUrl" class="uec-admin-input" placeholder="https://... or leave blank for Chat">
+                            </div>
+                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add Tournament</button>
+                        </form>
+                    </div>
+
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Published Tournaments</h4>
+                            </div>
+                            <div id="uecAdminTournamentsList" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Blog Posts -->
+            <section class="uec-admin-tab" id="tab-blog">
+                <div class="row">
+                    <div class="col-lg-5 mb-4">
+                        <form id="uecBlogForm" class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Publish Blog Post</h4>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Headline</label>
+                                <input type="text" id="bTitle" class="uec-admin-input" placeholder="BGMI Scrim Schedule & Rules" required>
+                            </div>
+                            <div class="row">
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Category</label>
+                                    <select id="bCategory" class="uec-admin-input">
+                                        <option value="BGMI">BGMI</option>
+                                        <option value="Free Fire MAX">Free Fire MAX</option>
+                                        <option value="Tournaments">Tournaments</option>
+                                        <option value="Community">Community</option>
+                                    </select>
+                                </div>
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Cover Image (optional)</label>
+                                    <select id="bImageUrl" class="uec-admin-input">
+                                        <option value="">None</option>
+                                        <option value="galleryimges/bgmi/bgmi1.jpg">BGMI 1</option>
+                                        <option value="galleryimges/bgmi/bgmi2.jpg">BGMI 2</option>
+                                        <option value="galleryimges/free fire/ff1.jpg">Free Fire 1</option>
+                                        <option value="galleryimges/free fire/ff2.jpg">Free Fire 2</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <label class="uec-admin-label">Summary / Post Content</label>
+                                    <span class="uec-char-counter" id="bSummaryCount">0 / 500</span>
+                                </div>
+                                <textarea id="bSummary" rows="4" maxlength="500" class="uec-admin-input"
+                                    placeholder="Write the post summary..." required></textarea>
+                            </div>
+                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Publish Post</button>
+                        </form>
+                    </div>
+
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Blog Posts</h4>
+                            </div>
+                            <div id="uecAdminBlogList" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Team -->
+            <section class="uec-admin-tab" id="tab-team">
+                <div class="row">
+                    <div class="col-lg-5 mb-4">
+                        <form id="uecTeamForm" class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Add Team Member</h4>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Name / IGN</label>
+                                <input type="text" id="tmName" class="uec-admin-input" placeholder="Player IGN or Name" required>
+                            </div>
+                            <div class="row">
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Role</label>
+                                    <input type="text" id="tmRole" class="uec-admin-input" placeholder="IGL / Lead" required>
+                                </div>
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Icon</label>
+                                    <select id="tmIcon" class="uec-admin-input">
+                                        <option value="fas fa-crown">Crown (Lead)</option>
+                                        <option value="fas fa-crosshairs">Crosshair (BGMI)</option>
+                                        <option value="fas fa-fire">Fire (Free Fire)</option>
+                                        <option value="fas fa-trophy">Trophy (Ops)</option>
+                                        <option value="fas fa-gamepad">Gamepad (Player)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Short Bio</label>
+                                <textarea id="tmBio" rows="2" class="uec-admin-input" placeholder="Role details or division"></textarea>
+                            </div>
+                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add to Team</button>
+                        </form>
+                    </div>
+
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Current Team Cards</h4>
+                            </div>
+                            <div id="uecAdminTeamList" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Members & Chat -->
+            <section class="uec-admin-tab" id="tab-moderation">
+                <div class="row">
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head flex-wrap">
+                                <h4>Members</h4>
+                                <div class="uec-filter-pills" id="uecMemberFilterPills">
+                                    <button type="button" class="uec-pill-btn is-active" data-filter="all">All</button>
+                                    <button type="button" class="uec-pill-btn" data-filter="active">Active</button>
+                                    <button type="button" class="uec-pill-btn" data-filter="banned">Banned</button>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <input type="text" id="uecMemberSearch" class="uec-admin-input"
+                                    placeholder="Filter members by name or email...">
+                            </div>
+                            <div id="uecAdminMembers" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head flex-wrap">
+                                <h4>Global Chat</h4>
+                                <button type="button" id="uecAdminClearChat" class="uec-admin-btn uec-admin-btn-danger">
+                                    Clear All
+                                </button>
+                            </div>
+                            <div class="mb-3">
+                                <input type="text" id="uecChatSearch" class="uec-admin-input"
+                                    placeholder="Filter chat messages by IGN or text...">
+                            </div>
+                            <div id="uecAdminMessages" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="js/jquery-1.12.1.min.js"></script>
+    <script src="js/popper.min.js"></script>
+    <script src="js/bootstrap.min.js"></script>
+    <script src="js/uec-auth.js"></script>
+    <script src="js/admin.js"></script>
+</body>
+
+</html>

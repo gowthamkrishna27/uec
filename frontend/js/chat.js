@@ -12,18 +12,30 @@ $(document).ready(function () {
             return;
         }
 
-        var UID_KEY = 'uec_chat_uid';
-        var LOCAL_KEY = 'uec_global_chat_local';
-        var MAX_MESSAGES = 80;
         var GROUP_WINDOW_MS = 5 * 60 * 1000;
-
         var renderedKeys = {};
         var lastSenderUid = null;
         var lastSenderName = null;
         var lastMsgTime = 0;
 
-        var clientId = localStorage.getItem(UID_KEY) || '';
+        var clientId = '';
         var currentIgn = '';
+        var chatEnabled = true;
+        var socket = null;
+        var reconnectTimer = null;
+
+        function applyChatEnabled(enabled) {
+            chatEnabled = enabled !== false;
+            var $sendBtn = $('#uecChatForm button[type="submit"]');
+            if (!chatEnabled) {
+                $input.prop('disabled', true).attr('placeholder', 'Global chat is currently paused by admins');
+                $sendBtn.prop('disabled', true);
+            } else {
+                $input.prop('disabled', false);
+                $sendBtn.prop('disabled', false);
+                $input.attr('placeholder', currentIgn ? ('Message #global-chat as ' + currentIgn) : 'Sign in with Google to chat');
+            }
+        }
 
         function formatTime(ts) {
             var d = ts ? new Date(ts) : new Date();
@@ -45,13 +57,13 @@ $(document).ready(function () {
                 currentIgn = window.UECAuth.getIgn();
                 $ignLabel.text(currentIgn).removeAttr('hidden');
                 $signInBtn.attr('hidden', 'hidden');
-                $input.attr('placeholder', 'Message #global-chat as ' + currentIgn);
             } else {
+                clientId = '';
                 currentIgn = '';
                 $ignLabel.text('').attr('hidden', 'hidden');
                 $signInBtn.removeAttr('hidden');
-                $input.attr('placeholder', 'Sign in with Google to chat');
             }
+            applyChatEnabled(chatEnabled);
             refreshSelfState();
         }
 
@@ -65,10 +77,11 @@ $(document).ready(function () {
             }
         });
 
-        function renderMessage(key, msg) {
+        function renderMessage(msg) {
             if (!msg || !msg.text) {
                 return;
             }
+            var key = msg.id ? String(msg.id) : '';
             if (key && renderedKeys[key]) {
                 return;
             }
@@ -96,7 +109,8 @@ $(document).ready(function () {
 
             var $row = $('<div>')
                 .addClass('uec-discord-msg' + (isSelf ? ' is-self' : '') + (isGrouped ? ' is-grouped' : ''))
-                .attr('data-uid', senderUid);
+                .attr('data-uid', senderUid)
+                .attr('data-msg-id', key);
 
             if (isGrouped) {
                 var $gutter = $('<span>').addClass('uec-msg-compact-time').text(timeStr);
@@ -120,65 +134,85 @@ $(document).ready(function () {
             $messages.scrollTop($messages[0].scrollHeight);
         }
 
-        function loadLocalMessages() {
-            try {
-                var list = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
-                for (var i = 0; i < list.length; i++) {
-                    renderMessage(list[i].id, list[i]);
-                }
-            } catch (e) {
-                // Ignore malformed storage
+        function removeMessageById(id) {
+            if (!id) {
+                return;
+            }
+            $messages.find('.uec-discord-msg[data-msg-id="' + String(id) + '"]').remove();
+            if (!$messages.find('.uec-discord-msg').length) {
+                $status.text('Welcome to #global-chat').show();
             }
         }
 
-        function sendLocalMessage(payload) {
-            var id = 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            var item = {
-                id: id,
-                uid: payload.uid,
-                name: payload.name,
-                text: payload.text,
-                createdAt: Date.now()
-            };
-            try {
-                var list = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
-                list.push(item);
-                if (list.length > MAX_MESSAGES) {
-                    list = list.slice(list.length - MAX_MESSAGES);
-                }
-                localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
-            } catch (e) {
-                // Ignore storage quota errors
-            }
-            renderMessage(id, item);
+        function clearAllMessages() {
+            $messages.find('.uec-discord-msg').remove();
+            renderedKeys = {};
+            lastSenderUid = null;
+            lastSenderName = null;
+            lastMsgTime = 0;
+            $status.text('Welcome to #global-chat').show();
         }
 
-        var chatRef = null;
-        var dbReady = window.UECAuth && window.UECAuth.isDatabaseConfigured() && window.UECAuth.initFirebase();
-
-        if (dbReady) {
-            try {
-                chatRef = firebase.database().ref('uec_global_chat');
-                chatRef.orderByChild('createdAt').limitToLast(MAX_MESSAGES).on(
-                    'child_added',
-                    function (snapshot) {
-                        renderMessage(snapshot.key, snapshot.val());
-                    },
-                    function () {
-                        $status.text('Unable to sync messages.').show();
+        function loadHistory() {
+            if (!window.UECAuth) {
+                return;
+            }
+            window.UECAuth.apiFetch('/api/chat/messages')
+                .then(function (r) {
+                    if (!r.ok) {
+                        throw new Error('Failed to load messages');
                     }
-                );
-            } catch (err) {
-                chatRef = null;
-                loadLocalMessages();
+                    return r.json();
+                })
+                .then(function (data) {
+                    var list = (data && data.messages) || [];
+                    for (var i = 0; i < list.length; i++) {
+                        renderMessage(list[i]);
+                    }
+                })
+                .catch(function () {
+                    $status.text('Start the FastAPI server to sync #global-chat.').show();
+                });
+        }
+
+        function connectWebSocket() {
+            if (!window.UECAuth || !window.WebSocket) {
+                return;
             }
-        } else {
-            loadLocalMessages();
-            $(window).on('storage', function (e) {
-                if (e.originalEvent && e.originalEvent.key === LOCAL_KEY) {
-                    loadLocalMessages();
+            if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+                return;
+            }
+
+            try {
+                socket = new WebSocket(window.UECAuth.getWsBase() + '/ws/chat');
+            } catch (err) {
+                return;
+            }
+
+            socket.onmessage = function (event) {
+                try {
+                    var payload = JSON.parse(event.data);
+                    if (!payload) {
+                        return;
+                    }
+                    if (payload.type === 'message' && payload.message) {
+                        renderMessage(payload.message);
+                    } else if (payload.type === 'delete') {
+                        removeMessageById(payload.id);
+                    } else if (payload.type === 'clear') {
+                        clearAllMessages();
+                    } else if (payload.type === 'chat_status') {
+                        applyChatEnabled(payload.chatEnabled);
+                    }
+                } catch (err) {
+                    // Ignore malformed frames
                 }
-            });
+            };
+
+            socket.onclose = function () {
+                clearTimeout(reconnectTimer);
+                reconnectTimer = setTimeout(connectWebSocket, 3000);
+            };
         }
 
         $('#uecChatForm').on('submit', function (e) {
@@ -198,20 +232,51 @@ $(document).ready(function () {
 
             $input.val('');
 
-            var payload = {
-                uid: clientId,
-                name: currentIgn,
-                text: text
-            };
-
-            if (chatRef) {
-                payload.createdAt = firebase.database.ServerValue.TIMESTAMP;
-                chatRef.push(payload).catch(function () {
-                    $status.text('Failed to send message.').show();
+            window.UECAuth.apiFetch('/api/chat/messages', {
+                method: 'POST',
+                body: JSON.stringify({ text: text })
+            })
+                .then(function (r) {
+                    if (r.status === 401) {
+                        window.UECAuth.refresh();
+                        window.UECAuth.signInWithGoogle();
+                        throw new Error('Sign in required');
+                    }
+                    if (r.status === 403) {
+                        return r.json().then(function (err) {
+                            $status.text((err && err.detail) || 'Action blocked.').show();
+                            throw new Error('Forbidden');
+                        });
+                    }
+                    if (!r.ok) {
+                        throw new Error('Failed to send');
+                    }
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (data && data.message) {
+                        renderMessage(data.message);
+                    }
+                })
+                .catch(function (err) {
+                    if (err.message !== 'Sign in required' && err.message !== 'Forbidden') {
+                        $status.text('Could not send message.').show();
+                    }
                 });
-            } else {
-                sendLocalMessage(payload);
-            }
         });
+
+        if (window.UECAuth) {
+            window.UECAuth.apiFetch('/api/site-data')
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (data && data.settings) {
+                        applyChatEnabled(data.settings.chatEnabled);
+                    }
+                })
+                .catch(function () {});
+        }
+
+        loadHistory();
+        connectWebSocket();
     })(jQuery);
 });
