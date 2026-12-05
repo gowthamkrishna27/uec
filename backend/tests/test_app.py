@@ -43,6 +43,8 @@ def test_store_interfaces_match() -> None:
         "create_tournament",
         "update_tournament_status",
         "delete_tournament",
+        "reserve_slot_hold",
+        "release_slot_hold",
         "get_user_registration",
         "create_registration",
         "list_user_registrations",
@@ -471,3 +473,93 @@ def test_verify_firebase_token_without_service_account(tmp_path: Path, monkeypat
     user = auth_module.verify_firebase_id_token("pub-tok", cfg)
     assert user["uid"] == "uid_public_1"
     assert user["isAdmin"] is True
+
+
+@pytest.mark.asyncio
+async def test_slot_hold_and_concurrent_last_slot(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+    import hashlib
+    import hmac
+
+    fake_users = {
+        "p1": {"uid": "uid_h1", "name": "HolderOne", "email": "h1@uec.gg", "photoURL": "", "isAdmin": False},
+        "p2": {"uid": "uid_h2", "name": "HolderTwo", "email": "h2@uec.gg", "photoURL": "", "isAdmin": False},
+        "adm": {"uid": "uid_adm", "name": "Admin", "email": "admin@uec.gg", "photoURL": "", "isAdmin": True},
+    }
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", lambda tok, cfg: dict(fake_users[tok]))
+
+    created_orders = {}
+
+    async def fake_create_order(
+        amount_paise: int, receipt: str, notes: dict, cfg: Settings, currency: str = "INR"
+    ):
+        oid = f"order_{notes['uid']}"
+        order = {"id": oid, "amount": amount_paise, "currency": currency, "notes": notes}
+        created_orders[oid] = order
+        return order
+
+    async def fake_fetch_order(order_id: str, cfg: Settings):
+        return created_orders[order_id]
+
+    monkeypatch.setattr(main_module, "create_razorpay_order", fake_create_order)
+    monkeypatch.setattr(main_module, "fetch_razorpay_order", fake_fetch_order)
+
+    cfg = _make_settings(tmp_path)
+    cfg.razorpay_key_id = "rzp_test_key"
+    cfg.razorpay_key_secret = "rzp_test_sec"
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as c1, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as c2:
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+        assert (await c1.post("/api/auth/firebase", json={"id_token": "p1"})).status_code == 200
+        assert (await c2.post("/api/auth/firebase", json={"id_token": "p2"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Last Slot Cup", "game": "BGMI", "entryFee": "₹30", "status": "Open", "maxSlots": 1},
+        )
+        tid = t_res.json()["tournament"]["id"]
+
+        p1_body = {"teamName": "Squad 1", "captainIgn": "Cap1", "inGameId": "111", "contact": "900001"}
+        p2_body = {"teamName": "Squad 2", "captainIgn": "Cap2", "inGameId": "222", "contact": "900002"}
+
+        # Simultaneous razorpay-order race for 1 last slot: strictly 1 succeeds (200), 1 blocked (409)
+        r1, r2 = await asyncio.gather(
+            c1.post(f"/api/tournaments/{tid}/razorpay-order", json=p1_body),
+            c2.post(f"/api/tournaments/{tid}/razorpay-order", json=p2_body),
+        )
+        statuses = sorted([r1.status_code, r2.status_code])
+        assert statuses == [200, 409]
+
+        holder_client, holder_uid, holder_body, other_client, other_body = (
+            (c1, "uid_h1", p1_body, c2, p2_body)
+            if r1.status_code == 200
+            else (c2, "uid_h2", p2_body, c1, p1_body)
+        )
+
+        site_mid = (await adm.get("/api/site-data")).json()["tournaments"][0]
+        assert site_mid["registrationCount"] == 0
+        assert site_mid["reservedCount"] == 1
+
+        # Cancelling checkout immediately releases hold so the other squad can reserve & pay
+        assert (await holder_client.delete(f"/api/tournaments/{tid}/razorpay-hold")).status_code == 200
+        site_released = (await adm.get("/api/site-data")).json()["tournaments"][0]
+        assert site_released["reservedCount"] == 0
+
+        ord2 = await other_client.post(f"/api/tournaments/{tid}/razorpay-order", json=other_body)
+        assert ord2.status_code == 200
+        oid2 = ord2.json()["orderId"]
+        sig2 = hmac.new(
+            cfg.razorpay_key_secret.encode("utf-8"),
+            f"{oid2}|pay_winner".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        reg2 = await other_client.post(
+            f"/api/tournaments/{tid}/register",
+            json={**other_body, "razorpayOrderId": oid2, "razorpayPaymentId": "pay_winner", "razorpaySignature": sig2},
+        )
+        assert reg2.status_code == 201
+        assert (await holder_client.post(f"/api/tournaments/{tid}/razorpay-order", json=holder_body)).status_code == 409

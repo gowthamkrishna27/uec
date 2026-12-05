@@ -148,6 +148,15 @@
             });
     }
 
+    function releaseSlotHold(tournamentId) {
+        if (!window.UECAuth || typeof window.UECAuth.apiFetch !== 'function') {
+            return;
+        }
+        window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(tournamentId) + '/razorpay-hold', {
+            method: 'DELETE'
+        }).catch(function () {});
+    }
+
     function startRazorpayCheckout(t, payload, $btn, idleLabel) {
         var $feedback = $('#uecRegModalFeedback');
         Promise.all([
@@ -194,11 +203,13 @@
                     },
                     modal: {
                         ondismiss: function () {
+                            releaseSlotHold(t.id);
                             $btn.prop('disabled', false).text(idleLabel);
                         }
                     }
                 });
                 rzp.on('payment.failed', function (evt) {
+                    releaseSlotHold(t.id);
                     var msg = (evt && evt.error && evt.error.description) || 'Payment failed or was cancelled.';
                     $feedback.addClass('is-error').text(msg).show();
                     $btn.prop('disabled', false).text(idleLabel);
@@ -289,6 +300,15 @@
             '        <div class="uec-reg-actions">' +
             '          <button type="button" class="uec-reg-btn-secondary uec-reg-cancel-btn">Cancel</button>' +
             '          <button type="submit" id="uecRegSubmitBtn" class="uec-reg-btn-primary">Confirm Registration</button>' +
+            '        </div>' +
+            '        <div id="uecRegRazorpayPowered" class="uec-reg-rzp-powered" style="display: none;">' +
+            '          <span>Secured by</span>' +
+            '          <svg viewBox="0 0 112 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Razorpay">' +
+            '            <path d="M12.6 2L6.8 18.8h3.4l5.8-16.8h-3.4z" fill="#3395FF"/>' +
+            '            <path d="M7.8 9.2L2 22h4.2l4.4-12.8H7.8z" fill="#072654"/>' +
+            '            <path d="M10.4 9.2L6.2 22h4l5.2-12.8h-5z" fill="#3395FF" opacity="0.85"/>' +
+            '            <text x="22" y="17" fill="#cbd5e1" font-family="Poppins, sans-serif" font-size="13.5" font-weight="700" letter-spacing="-0.2">Razorpay</text>' +
+            '          </svg>' +
             '        </div>' +
             '      </form>' +
             '    </div>' +
@@ -430,26 +450,22 @@
         $('#uecRegModalFeedback').hide().removeClass('is-error is-success').text('');
 
         var qrSrc = safeUrl(t.qrCodeUrl);
-        var $qrBox = $('#uecRegQrBox').empty().removeClass('has-img');
+        var $qrBox = $('#uecRegQrBox');
         var useRazorpay = isRazorpayActiveFor(t);
         var feePaise = parseEntryFeePaise(t.entryFee);
+        var showQrSide = !useRazorpay && (qrSrc !== '#' || feePaise > 0);
+        var user = window.UECAuth && typeof window.UECAuth.getUser === 'function' ? window.UECAuth.getUser() : null;
+        var existing = myRegistrationsByTournament[String(t.id)] || null;
+
+        $('.uec-reg-modal').toggleClass('is-compact', !user || Boolean(existing) || !showQrSide);
 
         if (useRazorpay) {
-            $('#uecRegQrHeading').text('RAZORPAY CHECKOUT');
-            $qrBox.replaceWith(
-                $('<div id="uecRegQrBox" class="uec-reg-rzp-box">').append(
-                    $('<div>').addClass('uec-reg-rzp-amount').text(formatRupees(feePaise)),
-                    $('<div>').addClass('uec-reg-rzp-methods').text('UPI · Cards · NetBanking'),
-                    $('<span>').addClass('uec-reg-rzp-badge').text('Instant Confirmation')
-                )
-            );
-            $('#uecRegPaymentRef').hide();
+            $('#uecRegPaymentRef').hide().val('');
+            $('#uecRegRazorpayPowered').show();
             $('#uecRegSubmitBtn').text('Pay ' + formatRupees(feePaise) + ' & Register');
-        } else {
-            if ($('#uecRegQrBox').hasClass('uec-reg-rzp-box')) {
-                $('#uecRegQrBox').replaceWith('<div class="uec-reg-qr-box" id="uecRegQrBox"></div>');
-                $qrBox = $('#uecRegQrBox');
-            }
+        } else if (showQrSide) {
+            $('#uecRegRazorpayPowered').hide();
+            $qrBox.empty().removeClass('has-img');
             $('#uecRegQrHeading').text(t.entryFee ? ('SCAN QR · ' + t.entryFee) : 'SCAN QR');
             $('#uecRegPaymentRef').show();
             $('#uecRegSubmitBtn').text('Confirm Registration');
@@ -467,10 +483,11 @@
                     '</svg><span>QR CODE</span>'
                 );
             }
+        } else {
+            $('#uecRegRazorpayPowered').hide();
+            $('#uecRegPaymentRef').hide().val('');
+            $('#uecRegSubmitBtn').text('Confirm Registration');
         }
-
-        var user = window.UECAuth && typeof window.UECAuth.getUser === 'function' ? window.UECAuth.getUser() : null;
-        var existing = myRegistrationsByTournament[String(t.id)] || null;
 
         $('#uecRegAuthPrompt').hide();
         $('#uecRegExistingView').hide().empty();
@@ -482,24 +499,24 @@
         }
 
         if (existing) {
+            var payId = existing.razorpayPaymentId || existing.paymentRef || '';
             var $grid = $('<div>').addClass('uec-reg-summary-grid');
             $grid.append(
-                $('<div>').append($('<small>').text('Team / Squad'), $('<strong>').text(existing.teamName)),
+                $('<div>').append($('<small>').text('Team'), $('<strong>').text(existing.teamName)),
                 $('<div>').append($('<small>').text('Status'), $('<span>').addClass('uec-reg-status-pill ' + regStatusClass(existing.status)).text(existing.status || 'Pending')),
-                $('<div>').append($('<small>').text('Captain IGN'), $('<strong>').text(existing.captainIgn)),
-                $('<div>').append($('<small>').text('In-Game UID'), $('<strong>').text(existing.inGameId)),
-                $('<div>').append($('<small>').text('WhatsApp'), $('<strong>').text(existing.contact || '—')),
-                $('<div>').append($('<small>').text('Payment Ref'), $('<strong>').text(existing.paymentRef || '—')),
-                $('<div>').append($('<small>').text('Teammates'), $('<strong>').text(existing.squadPlayers || 'Solo / Not listed'))
+                $('<div>').append($('<small>').text('Captain IGN'), $('<strong>').text(existing.captainIgn + (existing.inGameId ? ' · ' + existing.inGameId : ''))),
+                $('<div>').append($('<small>').text('WhatsApp'), $('<strong>').text(existing.contact || '—'))
             );
+            if (payId) {
+                $grid.append($('<div>').append($('<small>').text('Payment ID'), $('<strong>').text(payId)));
+            }
+            if (existing.squadPlayers) {
+                $grid.append($('<div>').append($('<small>').text('Teammates'), $('<strong>').text(existing.squadPlayers)));
+            }
             var $actions = $('<div>').addClass('uec-reg-actions').append(
                 $('<button>').attr('type', 'button').addClass('uec-reg-btn-secondary').text('Done').on('click', closeRegistrationModal)
             );
-            $('#uecRegExistingView').append(
-                $('<p>').css({ color: '#9aa0ad', fontSize: '12.5px', marginBottom: '12px' }).text('Your squad entry is recorded. Room credentials will be sent to your contact or posted in Chat.'),
-                $grid,
-                $actions
-            ).show();
+            $('#uecRegExistingView').append($grid, $actions).show();
             return;
         }
 
@@ -567,7 +584,10 @@
             var href = safeUrl(t.registerUrl);
             var statusLower = (t.status || '').toLowerCase();
             var maxSlots = Number(t.maxSlots || 0);
-            var isFull = maxSlots > 0 && Number(t.registrationCount || 0) >= maxSlots;
+            var regCount = Number(t.registrationCount || 0);
+            var reservedCount = Number(t.reservedCount || 0);
+            var isFull = maxSlots > 0 && regCount >= maxSlots;
+            var isHeldFull = maxSlots > 0 && !isFull && (regCount + reservedCount) >= maxSlots;
 
             if (existing) {
                 $footer.append(
@@ -588,7 +608,7 @@
                     $ext.attr({ target: '_blank', rel: 'noopener noreferrer' });
                 }
                 $footer.append($ext);
-            } else if (statusLower === 'open' && !isFull) {
+            } else if (statusLower === 'open' && !isFull && !isHeldFull) {
                 $footer.append(
                     $('<button>')
                         .attr('type', 'button')
@@ -598,14 +618,14 @@
                             openRegistrationModal(t.id);
                         })
                 );
-            } else if (statusLower === 'open' && isFull) {
+            } else if (statusLower === 'open' && (isFull || isHeldFull)) {
                 $footer.append(
                     $('<button>')
                         .attr('type', 'button')
                         .addClass('uec-card-cta-btn is-ghost')
                         .prop('disabled', true)
                         .css('opacity', 0.55)
-                        .text('Slots Full')
+                        .text(isFull ? 'Slots Full' : 'Slots Reserved')
                 );
             } else {
                 var closedLabel = statusLower === 'live'

@@ -8413,6 +8413,18 @@ body.uec-admin-page {
   position: relative;
 }
 
+.uec-reg-modal.is-compact {
+  max-width: 500px;
+}
+
+.uec-reg-modal.is-compact .uec-reg-split {
+  grid-template-columns: 1fr;
+}
+
+.uec-reg-modal.is-compact .uec-reg-qr-side {
+  display: none;
+}
+
 .uec-reg-modal-head {
   padding: 18px 22px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
@@ -8877,6 +8889,28 @@ body.uec-admin-page {
   border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 3px 9px;
   border-radius: 4px;
+}
+
+.uec-reg-rzp-powered {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 11px;
+  color: #7e8799;
+}
+
+.uec-reg-rzp-powered svg {
+  display: block;
+  height: 16px;
+  width: auto;
+}
+
+@media (max-width: 480px) {
+  .uec-reg-rzp-powered {
+    justify-content: center;
+  }
 }
 
 @media (max-width: 720px) {

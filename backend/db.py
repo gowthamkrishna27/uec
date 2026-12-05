@@ -2,7 +2,25 @@ import json
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+SLOT_HOLD_TTL_MS = 5 * 60 * 1000
+
+
+class TournamentNotFoundError(Exception):
+    pass
+
+
+class TournamentClosedError(Exception):
+    pass
+
+
+class DuplicateRegistrationError(Exception):
+    pass
+
+
+class SlotFullError(Exception):
+    pass
 
 DEFAULT_SITE_SETTINGS: Dict[str, Any] = {
     "heroTagline": "INDEPENDENT ESPORTS COMMUNITY",
@@ -173,6 +191,17 @@ class SQLiteStore:
                     conn.execute(f"ALTER TABLE tournament_registrations ADD COLUMN {col_name} {col_def}")
             conn.execute(
                 """
+                CREATE TABLE IF NOT EXISTS slot_holds (
+                    tournament_id INTEGER NOT NULL,
+                    uid TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (tournament_id, uid)
+                )
+                """
+            )
+            conn.execute(
+                """
                 CREATE TABLE IF NOT EXISTS blog_posts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     title TEXT NOT NULL,
@@ -341,8 +370,24 @@ class SQLiteStore:
             conn.commit()
         return self.get_site_settings()
 
+    def _active_holds_by_tournament(self, conn: sqlite3.Connection, now_ms: int) -> Dict[int, int]:
+        rows = conn.execute(
+            """
+            SELECT h.tournament_id, COUNT(*) AS hold_count
+            FROM slot_holds h
+            LEFT JOIN tournament_registrations r
+                ON r.tournament_id = h.tournament_id AND r.uid = h.uid
+            WHERE h.expires_at > ? AND r.id IS NULL
+            GROUP BY h.tournament_id
+            """,
+            (now_ms,),
+        ).fetchall()
+        return {int(row["tournament_id"]): int(row["hold_count"] or 0) for row in rows}
+
     def list_tournaments(self) -> List[Dict[str, Any]]:
+        now = int(time.time() * 1000)
         with self._connect() as conn:
+            holds_map = self._active_holds_by_tournament(conn, now)
             rows = conn.execute(
                 """
                 SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
@@ -367,6 +412,7 @@ class SQLiteStore:
                 "qrCodeUrl": r["qr_code_url"],
                 "maxSlots": int(r["max_slots"] or 0),
                 "registrationCount": int(r["reg_count"] or 0),
+                "reservedCount": holds_map.get(int(r["id"]), 0),
                 "createdAt": r["created_at"],
             }
             for r in rows
@@ -375,7 +421,10 @@ class SQLiteStore:
     def get_tournament(self, tournament_id: str) -> Optional[Dict[str, Any]]:
         if not tournament_id.isdigit():
             return None
+        tid = int(tournament_id)
+        now = int(time.time() * 1000)
         with self._connect() as conn:
+            holds_map = self._active_holds_by_tournament(conn, now)
             r = conn.execute(
                 """
                 SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
@@ -386,7 +435,7 @@ class SQLiteStore:
                 WHERE t.id = ?
                 GROUP BY t.id
                 """,
-                (int(tournament_id),),
+                (tid,),
             ).fetchone()
         if not r:
             return None
@@ -402,6 +451,7 @@ class SQLiteStore:
             "qrCodeUrl": r["qr_code_url"],
             "maxSlots": int(r["max_slots"] or 0),
             "registrationCount": int(r["reg_count"] or 0),
+            "reservedCount": holds_map.get(tid, 0),
             "createdAt": r["created_at"],
         }
 
@@ -441,6 +491,7 @@ class SQLiteStore:
             "qrCodeUrl": qr_code_url,
             "maxSlots": slots,
             "registrationCount": 0,
+            "reservedCount": 0,
             "createdAt": now,
         }
 
@@ -459,10 +510,79 @@ class SQLiteStore:
         if not tournament_id.isdigit():
             return False
         with self._connect() as conn:
+            conn.execute("DELETE FROM slot_holds WHERE tournament_id = ?", (int(tournament_id),))
             conn.execute("DELETE FROM tournament_registrations WHERE tournament_id = ?", (int(tournament_id),))
             cur = conn.execute("DELETE FROM tournaments WHERE id = ?", (int(tournament_id),))
             conn.commit()
         return cur.rowcount > 0
+
+    def reserve_slot_hold(
+        self, tournament_id: str, uid: str, ttl_ms: int = SLOT_HOLD_TTL_MS
+    ) -> Dict[str, Any]:
+        if not tournament_id.isdigit():
+            raise TournamentNotFoundError("Tournament not found.")
+        tid = int(tournament_id)
+        now = int(time.time() * 1000)
+        expires_at = now + max(1000, int(ttl_ms))
+        with self._connect() as conn:
+            conn.isolation_level = None
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                t_row = conn.execute(
+                    "SELECT id, status, max_slots FROM tournaments WHERE id = ?",
+                    (tid,),
+                ).fetchone()
+                if not t_row:
+                    raise TournamentNotFoundError("Tournament not found.")
+                if (t_row["status"] or "").strip().lower() != "open":
+                    raise TournamentClosedError(
+                        f"Registration is closed (current status: {t_row['status'] or 'Upcoming'})."
+                    )
+                if conn.execute(
+                    "SELECT 1 FROM tournament_registrations WHERE tournament_id = ? AND uid = ?",
+                    (tid, uid),
+                ).fetchone():
+                    raise DuplicateRegistrationError("You have already registered for this tournament.")
+
+                conn.execute("DELETE FROM slot_holds WHERE expires_at <= ?", (now,))
+                max_slots = int(t_row["max_slots"] or 0)
+                if max_slots > 0:
+                    active_regs = conn.execute(
+                        "SELECT COUNT(*) FROM tournament_registrations WHERE tournament_id = ? AND status != 'Rejected'",
+                        (tid,),
+                    ).fetchone()[0]
+                    other_holds = conn.execute(
+                        "SELECT COUNT(*) FROM slot_holds WHERE tournament_id = ? AND uid != ? AND expires_at > ?",
+                        (tid, uid, now),
+                    ).fetchone()[0]
+                    if (active_regs + other_holds) >= max_slots:
+                        raise SlotFullError(
+                            "All slots are currently booked or reserved by players completing payment."
+                        )
+
+                conn.execute(
+                    """
+                    INSERT INTO slot_holds (tournament_id, uid, expires_at, created_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(tournament_id, uid) DO UPDATE SET expires_at = excluded.expires_at
+                    """,
+                    (tid, uid, expires_at, now),
+                )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+        return {"tournamentId": str(tid), "uid": uid, "expiresAt": expires_at}
+
+    def release_slot_hold(self, tournament_id: str, uid: str) -> None:
+        if not tournament_id.isdigit():
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "DELETE FROM slot_holds WHERE tournament_id = ? AND uid = ?",
+                (int(tournament_id), uid),
+            )
+            conn.commit()
 
     _REG_SELECT = (
         "id, tournament_id, tournament_title, game, uid, user_name, user_email, "
@@ -523,42 +643,82 @@ class SQLiteStore:
         amount_paise: int = 0,
         status_label: str = "Pending",
     ) -> Dict[str, Any]:
+        if not str(tournament_id).isdigit():
+            raise TournamentNotFoundError("Tournament not found.")
         now = int(time.time() * 1000)
         tid = int(tournament_id)
         amt = max(0, int(amount_paise or 0))
         with self._connect() as conn:
-            cur = conn.execute(
-                """
-                INSERT INTO tournament_registrations (
-                    tournament_id, tournament_title, game, uid, user_name, user_email,
-                    team_name, captain_ign, in_game_id, squad_players, contact, payment_ref,
-                    payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, created_at
+            conn.isolation_level = None
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                t_row = conn.execute(
+                    "SELECT id, status, max_slots FROM tournaments WHERE id = ?",
+                    (tid,),
+                ).fetchone()
+                if not t_row:
+                    raise TournamentNotFoundError("Tournament not found.")
+                if (t_row["status"] or "").strip().lower() != "open":
+                    raise TournamentClosedError(
+                        f"Registration is closed (current status: {t_row['status'] or 'Upcoming'})."
+                    )
+                if conn.execute(
+                    "SELECT 1 FROM tournament_registrations WHERE tournament_id = ? AND uid = ?",
+                    (tid, uid),
+                ).fetchone():
+                    raise DuplicateRegistrationError("You have already registered for this tournament.")
+
+                conn.execute("DELETE FROM slot_holds WHERE expires_at <= ?", (now,))
+                conn.execute("DELETE FROM slot_holds WHERE tournament_id = ? AND uid = ?", (tid, uid))
+
+                max_slots = int(t_row["max_slots"] or 0)
+                if max_slots > 0:
+                    active_regs = conn.execute(
+                        "SELECT COUNT(*) FROM tournament_registrations WHERE tournament_id = ? AND status != 'Rejected'",
+                        (tid,),
+                    ).fetchone()[0]
+                    other_holds = conn.execute(
+                        "SELECT COUNT(*) FROM slot_holds WHERE tournament_id = ? AND expires_at > ?",
+                        (tid, now),
+                    ).fetchone()[0]
+                    if (active_regs + other_holds) >= max_slots:
+                        raise SlotFullError("This tournament is full. All slots have been claimed.")
+
+                cur = conn.execute(
+                    """
+                    INSERT INTO tournament_registrations (
+                        tournament_id, tournament_title, game, uid, user_name, user_email,
+                        team_name, captain_ign, in_game_id, squad_players, contact, payment_ref,
+                        payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tid,
+                        tournament_title,
+                        game,
+                        uid,
+                        user_name,
+                        user_email,
+                        team_name,
+                        captain_ign,
+                        in_game_id,
+                        squad_players,
+                        contact,
+                        payment_ref,
+                        payment_status,
+                        razorpay_order_id,
+                        razorpay_payment_id,
+                        amt,
+                        status_label,
+                        now,
+                    ),
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    tid,
-                    tournament_title,
-                    game,
-                    uid,
-                    user_name,
-                    user_email,
-                    team_name,
-                    captain_ign,
-                    in_game_id,
-                    squad_players,
-                    contact,
-                    payment_ref,
-                    payment_status,
-                    razorpay_order_id,
-                    razorpay_payment_id,
-                    amt,
-                    status_label,
-                    now,
-                ),
-            )
-            conn.commit()
-            rid = cur.lastrowid
+                conn.commit()
+                rid = cur.lastrowid
+            except Exception:
+                conn.rollback()
+                raise
         return {
             "id": str(rid),
             "tournamentId": str(tid),

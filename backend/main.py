@@ -21,7 +21,13 @@ from .auth import (
     verify_firebase_id_token,
 )
 from .config import Settings, settings as default_settings
-from .db import SQLiteStore
+from .db import (
+    DuplicateRegistrationError,
+    SlotFullError,
+    SQLiteStore,
+    TournamentClosedError,
+    TournamentNotFoundError,
+)
 from .firestore_store import FirestoreStore
 
 logger = logging.getLogger("uec.backend")
@@ -244,6 +250,16 @@ async def verify_razorpay_payment(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Razorpay order details do not match this registration.",
         )
+
+
+def _raise_slot_http_error(exc: Exception) -> None:
+    if isinstance(exc, TournamentNotFoundError):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if isinstance(exc, TournamentClosedError):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if isinstance(exc, (DuplicateRegistrationError, SlotFullError)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    raise exc
 
 
 def _validate_registration_eligibility(
@@ -535,13 +551,23 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Minimum online entry fee is ₹1.",
             )
+
+        try:
+            hold = store.reserve_slot_hold(tournament["id"], user["uid"])
+        except (TournamentNotFoundError, TournamentClosedError, DuplicateRegistrationError, SlotFullError) as exc:
+            _raise_slot_http_error(exc)
+
         receipt = f"uec_{tournament['id']}_{int(time.time())}"
         notes = {
             "tournamentId": str(tournament["id"]),
             "uid": user["uid"],
             "teamName": fields["team_name"],
         }
-        order = await create_razorpay_order(amount_paise, receipt, notes, cfg)
+        try:
+            order = await create_razorpay_order(amount_paise, receipt, notes, cfg)
+        except Exception:
+            store.release_slot_hold(tournament["id"], user["uid"])
+            raise
         return {
             "free": False,
             "keyId": cfg.razorpay_key_id,
@@ -549,7 +575,17 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             "amountPaise": amount_paise,
             "currency": order.get("currency", "INR"),
             "tournamentTitle": tournament["title"],
+            "holdExpiresAt": hold["expiresAt"],
         }
+
+    @app.delete("/api/tournaments/{tournament_id}/razorpay-hold")
+    async def release_tournament_razorpay_hold(tournament_id: str, request: Request) -> dict:
+        store = get_store()
+        user = get_current_user(request, cfg)
+        if not user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in required.")
+        store.release_slot_hold(tournament_id, user["uid"])
+        return {"released": True}
 
     @app.post("/api/tournaments/{tournament_id}/register", status_code=status.HTTP_201_CREATED)
     async def register_tournament(
@@ -593,25 +629,28 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             payment_status = "Manual" if payment_ref else "Pending"
             reg_status = "Pending"
 
-        reg = store.create_registration(
-            tournament_id=tournament["id"],
-            tournament_title=tournament["title"],
-            game=tournament["game"],
-            uid=user["uid"],
-            user_name=user["name"],
-            user_email=user.get("email", ""),
-            team_name=fields["team_name"],
-            captain_ign=fields["captain_ign"],
-            in_game_id=fields["in_game_id"],
-            squad_players=fields["squad_players"],
-            contact=fields["contact"],
-            payment_ref=payment_ref,
-            payment_status=payment_status,
-            razorpay_order_id=rzp_order_id,
-            razorpay_payment_id=rzp_payment_id,
-            amount_paise=amount_paise if payment_status == "Paid" else 0,
-            status_label=reg_status,
-        )
+        try:
+            reg = store.create_registration(
+                tournament_id=tournament["id"],
+                tournament_title=tournament["title"],
+                game=tournament["game"],
+                uid=user["uid"],
+                user_name=user["name"],
+                user_email=user.get("email", ""),
+                team_name=fields["team_name"],
+                captain_ign=fields["captain_ign"],
+                in_game_id=fields["in_game_id"],
+                squad_players=fields["squad_players"],
+                contact=fields["contact"],
+                payment_ref=payment_ref,
+                payment_status=payment_status,
+                razorpay_order_id=rzp_order_id,
+                razorpay_payment_id=rzp_payment_id,
+                amount_paise=amount_paise if payment_status == "Paid" else 0,
+                status_label=reg_status,
+            )
+        except (TournamentNotFoundError, TournamentClosedError, DuplicateRegistrationError, SlotFullError) as exc:
+            _raise_slot_http_error(exc)
         return {"registration": reg}
 
     # --- Admin APIs ---

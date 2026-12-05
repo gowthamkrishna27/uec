@@ -1,10 +1,18 @@
 import time
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Tuple
 
 import firebase_admin
 from firebase_admin import firestore
 
-from .db import DEFAULT_SITE_SETTINGS, DEFAULT_TEAM_MEMBERS
+from .db import (
+    DEFAULT_SITE_SETTINGS,
+    DEFAULT_TEAM_MEMBERS,
+    SLOT_HOLD_TTL_MS,
+    DuplicateRegistrationError,
+    SlotFullError,
+    TournamentClosedError,
+    TournamentNotFoundError,
+)
 
 
 class FirestoreStore:
@@ -156,19 +164,36 @@ class FirestoreStore:
             self.client.collection("site_settings").document("public").set(clean, merge=True)
         return self.get_site_settings()
 
-    def _registration_counts_by_tournament(self) -> Dict[str, int]:
-        counts: Dict[str, int] = {}
+    def _counts_by_tournament(self) -> Tuple[Dict[str, int], Dict[str, int]]:
+        reg_counts: Dict[str, int] = {}
+        registered_keys = set()
         for doc in self.client.collection("tournament_registrations").stream():
             d = doc.to_dict() or {}
+            tid = str(d.get("tournamentId", ""))
+            uid = str(d.get("uid", ""))
+            if tid and uid:
+                registered_keys.add((tid, uid))
             if d.get("status", "Pending") == "Rejected":
                 continue
-            tid = str(d.get("tournamentId", ""))
             if tid:
-                counts[tid] = counts.get(tid, 0) + 1
-        return counts
+                reg_counts[tid] = reg_counts.get(tid, 0) + 1
+
+        now = int(time.time() * 1000)
+        hold_counts: Dict[str, int] = {}
+        for doc in self.client.collection("tournament_holds").stream():
+            d = doc.to_dict() or {}
+            tid = str(d.get("tournamentId", ""))
+            uid = str(d.get("uid", ""))
+            if int(d.get("expiresAt", 0) or 0) <= now:
+                continue
+            if (tid, uid) in registered_keys:
+                continue
+            if tid:
+                hold_counts[tid] = hold_counts.get(tid, 0) + 1
+        return reg_counts, hold_counts
 
     def list_tournaments(self) -> List[Dict[str, Any]]:
-        counts = self._registration_counts_by_tournament()
+        reg_counts, hold_counts = self._counts_by_tournament()
         docs = (
             self.client.collection("tournaments")
             .order_by("createdAt", direction=firestore.Query.DESCENDING)
@@ -189,7 +214,8 @@ class FirestoreStore:
                     "entryFee": d.get("entryFee", ""),
                     "qrCodeUrl": d.get("qrCodeUrl", ""),
                     "maxSlots": int(d.get("maxSlots", 0) or 0),
-                    "registrationCount": counts.get(doc.id, 0),
+                    "registrationCount": reg_counts.get(doc.id, 0),
+                    "reservedCount": hold_counts.get(doc.id, 0),
                     "createdAt": d.get("createdAt", 0),
                 }
             )
@@ -200,12 +226,32 @@ class FirestoreStore:
         if not snap.exists:
             return None
         d = snap.to_dict() or {}
-        reg_docs = (
+        reg_docs = list(
             self.client.collection("tournament_registrations")
             .where("tournamentId", "==", tournament_id)
             .stream()
         )
-        reg_count = sum(1 for r in reg_docs if (r.to_dict() or {}).get("status", "Pending") != "Rejected")
+        registered_uids = set()
+        reg_count = 0
+        for r in reg_docs:
+            rd = r.to_dict() or {}
+            if rd.get("uid"):
+                registered_uids.add(str(rd["uid"]))
+            if rd.get("status", "Pending") != "Rejected":
+                reg_count += 1
+
+        now = int(time.time() * 1000)
+        hold_docs = (
+            self.client.collection("tournament_holds")
+            .where("tournamentId", "==", tournament_id)
+            .stream()
+        )
+        hold_count = sum(
+            1
+            for h in hold_docs
+            if int((h.to_dict() or {}).get("expiresAt", 0) or 0) > now
+            and str((h.to_dict() or {}).get("uid", "")) not in registered_uids
+        )
         return {
             "id": snap.id,
             "title": d.get("title", ""),
@@ -218,6 +264,7 @@ class FirestoreStore:
             "qrCodeUrl": d.get("qrCodeUrl", ""),
             "maxSlots": int(d.get("maxSlots", 0) or 0),
             "registrationCount": reg_count,
+            "reservedCount": hold_count,
             "createdAt": d.get("createdAt", 0),
         }
 
@@ -248,7 +295,7 @@ class FirestoreStore:
             "createdAt": now,
         }
         _, doc_ref = self.client.collection("tournaments").add(payload)
-        return {"id": doc_ref.id, **payload, "registrationCount": 0}
+        return {"id": doc_ref.id, **payload, "registrationCount": 0, "reservedCount": 0}
 
     def update_tournament_status(self, tournament_id: str, status_label: str) -> bool:
         ref = self.client.collection("tournaments").document(tournament_id)
@@ -268,8 +315,85 @@ class FirestoreStore:
         )
         for reg_doc in reg_docs:
             reg_doc.reference.delete()
+        hold_docs = (
+            self.client.collection("tournament_holds")
+            .where("tournamentId", "==", tournament_id)
+            .stream()
+        )
+        for hold_doc in hold_docs:
+            hold_doc.reference.delete()
         ref.delete()
         return True
+
+    def reserve_slot_hold(
+        self, tournament_id: str, uid: str, ttl_ms: int = SLOT_HOLD_TTL_MS
+    ) -> Dict[str, Any]:
+        now = int(time.time() * 1000)
+        expires_at = now + max(1000, int(ttl_ms))
+        t_ref = self.client.collection("tournaments").document(tournament_id)
+        reg_ref = self.client.collection("tournament_registrations").document(f"{tournament_id}_{uid}")
+        hold_ref = self.client.collection("tournament_holds").document(f"{tournament_id}_{uid}")
+        txn = self.client.transaction()
+
+        @firestore.transactional
+        def _txn_hold(transaction):
+            t_snap = t_ref.get(transaction=transaction)
+            if not t_snap.exists:
+                raise TournamentNotFoundError("Tournament not found.")
+            t_data = t_snap.to_dict() or {}
+            if (t_data.get("status") or "").strip().lower() != "open":
+                raise TournamentClosedError(
+                    f"Registration is closed (current status: {t_data.get('status', 'Upcoming')})."
+                )
+            if reg_ref.get(transaction=transaction).exists:
+                raise DuplicateRegistrationError("You have already registered for this tournament.")
+
+            hold_docs = list(
+                self.client.collection("tournament_holds")
+                .where("tournamentId", "==", str(tournament_id))
+                .stream(transaction=transaction)
+            )
+            max_slots = int(t_data.get("maxSlots", 0) or 0)
+            expired_refs = []
+            other_holds = 0
+            for h_doc in hold_docs:
+                hd = h_doc.to_dict() or {}
+                if int(hd.get("expiresAt", 0) or 0) <= now:
+                    expired_refs.append(h_doc.reference)
+                elif str(hd.get("uid", "")) != uid:
+                    other_holds += 1
+
+            if max_slots > 0:
+                reg_docs = list(
+                    self.client.collection("tournament_registrations")
+                    .where("tournamentId", "==", str(tournament_id))
+                    .stream(transaction=transaction)
+                )
+                active_regs = sum(
+                    1 for r in reg_docs if (r.to_dict() or {}).get("status", "Pending") != "Rejected"
+                )
+                if (active_regs + other_holds) >= max_slots:
+                    raise SlotFullError(
+                        "All slots are currently booked or reserved by players completing payment."
+                    )
+
+            for exp_ref in expired_refs:
+                transaction.delete(exp_ref)
+            transaction.set(
+                hold_ref,
+                {
+                    "tournamentId": str(tournament_id),
+                    "uid": uid,
+                    "expiresAt": expires_at,
+                    "createdAt": now,
+                },
+            )
+
+        _txn_hold(txn)
+        return {"tournamentId": str(tournament_id), "uid": uid, "expiresAt": expires_at}
+
+    def release_slot_hold(self, tournament_id: str, uid: str) -> None:
+        self.client.collection("tournament_holds").document(f"{tournament_id}_{uid}").delete()
 
     def _serialize_registration(self, doc_id: str, d: Dict[str, Any]) -> Dict[str, Any]:
         return {
@@ -344,7 +468,61 @@ class FirestoreStore:
             "status": status_label,
             "createdAt": now,
         }
-        self.client.collection("tournament_registrations").document(doc_id).set(payload)
+        t_ref = self.client.collection("tournaments").document(tournament_id)
+        reg_ref = self.client.collection("tournament_registrations").document(doc_id)
+        hold_ref = self.client.collection("tournament_holds").document(doc_id)
+        txn = self.client.transaction()
+
+        @firestore.transactional
+        def _txn_register(transaction):
+            t_snap = t_ref.get(transaction=transaction)
+            if not t_snap.exists:
+                raise TournamentNotFoundError("Tournament not found.")
+            t_data = t_snap.to_dict() or {}
+            if (t_data.get("status") or "").strip().lower() != "open":
+                raise TournamentClosedError(
+                    f"Registration is closed (current status: {t_data.get('status', 'Upcoming')})."
+                )
+            if reg_ref.get(transaction=transaction).exists:
+                raise DuplicateRegistrationError("You have already registered for this tournament.")
+
+            hold_docs = list(
+                self.client.collection("tournament_holds")
+                .where("tournamentId", "==", str(tournament_id))
+                .stream(transaction=transaction)
+            )
+            expired_refs = []
+            other_holds = 0
+            own_hold_exists = False
+            for h_doc in hold_docs:
+                hd = h_doc.to_dict() or {}
+                if str(hd.get("uid", "")) == uid:
+                    own_hold_exists = True
+                elif int(hd.get("expiresAt", 0) or 0) <= now:
+                    expired_refs.append(h_doc.reference)
+                else:
+                    other_holds += 1
+
+            max_slots = int(t_data.get("maxSlots", 0) or 0)
+            if max_slots > 0:
+                reg_docs = list(
+                    self.client.collection("tournament_registrations")
+                    .where("tournamentId", "==", str(tournament_id))
+                    .stream(transaction=transaction)
+                )
+                active_regs = sum(
+                    1 for r in reg_docs if (r.to_dict() or {}).get("status", "Pending") != "Rejected"
+                )
+                if (active_regs + other_holds) >= max_slots:
+                    raise SlotFullError("This tournament is full. All slots have been claimed.")
+
+            for exp_ref in expired_refs:
+                transaction.delete(exp_ref)
+            if own_hold_exists:
+                transaction.delete(hold_ref)
+            transaction.set(reg_ref, payload)
+
+        _txn_register(txn)
         return {"id": doc_id, **payload}
 
     def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
