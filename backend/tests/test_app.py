@@ -182,3 +182,12 @@ async def test_api_only_mode_and_bearer_auth(tmp_path: Path, monkeypatch) -> Non
         assert me.status_code == 200
         assert me.json()["authenticated"] is True
         assert me.json()["user"]["uid"] == "uid_api_1"
+
+
+def test_render_env_disables_frontend_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("UEC_SERVE_FRONTEND", raising=False)
+    monkeypatch.setenv("RENDER", "true")
+    assert Settings().serve_frontend is False
+
+    monkeypatch.setenv("UEC_SERVE_FRONTEND", "true")
+    assert Settings().serve_frontend is True

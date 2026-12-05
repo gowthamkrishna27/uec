@@ -66,7 +66,11 @@ class Settings:
         self.cookie_secure: bool = os.getenv("UEC_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
         samesite_raw = os.getenv("UEC_COOKIE_SAMESITE", "lax").strip().lower()
         self.cookie_samesite: str = samesite_raw if samesite_raw in ("lax", "strict", "none") else "lax"
-        self.serve_frontend: bool = os.getenv("UEC_SERVE_FRONTEND", "true").strip().lower() not in ("0", "false", "no")
+        serve_frontend_env = os.getenv("UEC_SERVE_FRONTEND")
+        if serve_frontend_env is None:
+            self.serve_frontend: bool = os.getenv("RENDER", "").strip().lower() != "true"
+        else:
+            self.serve_frontend = serve_frontend_env.strip().lower() not in ("0", "false", "no")
         self.db_backend: str = os.getenv("UEC_DB_BACKEND", "auto").strip().lower()
         self.db_path: Path = Path(os.getenv("UEC_DB_PATH", str(BASE_DIR / "uec.db")))
         self.frontend_dir: Path = Path(os.getenv("UEC_FRONTEND_DIR", str(ROOT_DIR / "frontend")))
