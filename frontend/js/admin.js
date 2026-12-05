@@ -32,6 +32,10 @@ $(document).ready(function () {
                 title: 'Tournaments',
                 sub: 'Publish events, toggle registration status, and manage schedules.'
             },
+            registrations: {
+                title: 'Registrations',
+                sub: 'Review squad entries, verify payments, approve slots, or export CSV.'
+            },
             blog: {
                 title: 'Blog Posts',
                 sub: 'Publish community announcements and tournament recaps to blog.html.'
