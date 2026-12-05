@@ -184,10 +184,31 @@ async def test_api_only_mode_and_bearer_auth(tmp_path: Path, monkeypatch) -> Non
         assert me.json()["user"]["uid"] == "uid_api_1"
 
 
-def test_render_env_disables_frontend_by_default(monkeypatch) -> None:
+def test_render_env_defaults(monkeypatch) -> None:
     monkeypatch.delenv("UEC_SERVE_FRONTEND", raising=False)
+    monkeypatch.delenv("UEC_COOKIE_SECURE", raising=False)
+    monkeypatch.delenv("UEC_COOKIE_SAMESITE", raising=False)
     monkeypatch.setenv("RENDER", "true")
-    assert Settings().serve_frontend is False
+    cfg = Settings()
+    assert cfg.serve_frontend is False
+    assert cfg.cookie_secure is True
+    assert cfg.cookie_samesite == "none"
+    assert "https://uec.pages.dev" in cfg.allow_origins
 
     monkeypatch.setenv("UEC_SERVE_FRONTEND", "true")
     assert Settings().serve_frontend is True
+
+
+@pytest.mark.asyncio
+async def test_cors_allows_uec_pages(tmp_path: Path) -> None:
+    app = main_module.create_app(_make_settings(tmp_path))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        res = await client.get("/api/health", headers={"Origin": "https://uec.pages.dev"})
+        assert res.status_code == 200
+        assert res.headers.get("access-control-allow-origin") == "https://uec.pages.dev"
+        assert res.headers.get("access-control-allow-credentials") == "true"
+
+        preview = await client.get("/api/health", headers={"Origin": "https://abc123.uec.pages.dev"})
+        assert preview.status_code == 200
+        assert preview.headers.get("access-control-allow-origin") == "https://abc123.uec.pages.dev"

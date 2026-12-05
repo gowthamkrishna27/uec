@@ -1,7 +1,7 @@
 import os
 import secrets
 from pathlib import Path
-from typing import Dict, Set
+from typing import Dict, Optional, Set
 
 BASE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BASE_DIR.parent
@@ -63,22 +63,35 @@ class Settings:
         self.session_secret: str = _get_session_secret()
         self.session_cookie_name: str = "uec_session"
         self.session_max_age: int = 60 * 60 * 24 * 14
-        self.cookie_secure: bool = os.getenv("UEC_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
-        samesite_raw = os.getenv("UEC_COOKIE_SAMESITE", "lax").strip().lower()
-        self.cookie_samesite: str = samesite_raw if samesite_raw in ("lax", "strict", "none") else "lax"
+        is_render = os.getenv("RENDER", "").strip().lower() == "true"
+
+        cookie_secure_env = os.getenv("UEC_COOKIE_SECURE")
+        if cookie_secure_env is None:
+            self.cookie_secure: bool = is_render
+        else:
+            self.cookie_secure = cookie_secure_env.strip().lower() in ("1", "true", "yes")
+
+        samesite_default = "none" if is_render else "lax"
+        samesite_raw = os.getenv("UEC_COOKIE_SAMESITE", samesite_default).strip().lower()
+        self.cookie_samesite: str = samesite_raw if samesite_raw in ("lax", "strict", "none") else samesite_default
+
         serve_frontend_env = os.getenv("UEC_SERVE_FRONTEND")
         if serve_frontend_env is None:
-            self.serve_frontend: bool = os.getenv("RENDER", "").strip().lower() != "true"
+            self.serve_frontend: bool = not is_render
         else:
             self.serve_frontend = serve_frontend_env.strip().lower() not in ("0", "false", "no")
+
         self.db_backend: str = os.getenv("UEC_DB_BACKEND", "auto").strip().lower()
         self.db_path: Path = Path(os.getenv("UEC_DB_PATH", str(BASE_DIR / "uec.db")))
         self.frontend_dir: Path = Path(os.getenv("UEC_FRONTEND_DIR", str(ROOT_DIR / "frontend")))
         origins_raw = os.getenv(
             "UEC_ALLOW_ORIGINS",
-            "http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500",
+            "https://uec.pages.dev,http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500",
         )
         self.allow_origins = [o.strip().rstrip("/") for o in origins_raw.split(",") if o.strip()]
+        self.allow_origin_regex: Optional[str] = (
+            os.getenv("UEC_ALLOW_ORIGIN_REGEX", r"^https://([a-z0-9-]+\.)?uec\.pages\.dev$").strip() or None
+        )
 
     @property
     def firebase_config(self) -> Dict[str, str]:
