@@ -93,6 +93,13 @@ class Settings:
             os.getenv("UEC_ALLOW_ORIGIN_REGEX", r"^https://([a-z0-9-]+\.)?uec\.pages\.dev$").strip() or None
         )
 
+        self.razorpay_key_id: str = (
+            os.getenv("UEC_RAZORPAY_KEY_ID") or os.getenv("RAZORPAY_KEY_ID") or ""
+        ).strip()
+        self.razorpay_key_secret: str = (
+            os.getenv("UEC_RAZORPAY_KEY_SECRET") or os.getenv("RAZORPAY_KEY_SECRET") or ""
+        ).strip()
+
     @property
     def firebase_config(self) -> Dict[str, str]:
         return {
@@ -107,6 +114,10 @@ class Settings:
     @property
     def firebase_enabled(self) -> bool:
         return bool(self.firebase_api_key and self.firebase_auth_domain and self.firebase_project_id)
+
+    @property
+    def razorpay_enabled(self) -> bool:
+        return bool(self.razorpay_key_id and self.razorpay_key_secret)
 
 
 settings = Settings()

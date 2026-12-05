@@ -1,7 +1,13 @@
+import hashlib
+import hmac
 import logging
+import re
+import time
 from contextlib import asynccontextmanager
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
+import anyio
+import razorpay
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -96,6 +102,18 @@ class TournamentStatusRequest(BaseModel):
     status: str
 
 
+class CreateOrderRequest(BaseModel):
+    amount: int
+    currency: str = "INR"
+    receipt: str = ""
+
+
+class VerifyPaymentRequest(BaseModel):
+    razorpay_order_id: str = ""
+    razorpay_payment_id: str = ""
+    razorpay_signature: str = ""
+
+
 class TournamentRegisterRequest(BaseModel):
     teamName: str
     captainIgn: str
@@ -103,6 +121,9 @@ class TournamentRegisterRequest(BaseModel):
     squadPlayers: str = ""
     contact: str = ""
     paymentRef: str = ""
+    razorpayOrderId: str = ""
+    razorpayPaymentId: str = ""
+    razorpaySignature: str = ""
 
 
 class RegistrationStatusRequest(BaseModel):
@@ -122,6 +143,159 @@ class TeamMemberCreateRequest(BaseModel):
     division: str = ""
     bio: str = ""
     icon: str = "fas fa-gamepad"
+
+
+def parse_entry_fee_paise(entry_fee: str) -> int:
+    """Convert an entry-fee label such as '₹50 / Squad' into INR paise (0 when free/unset)."""
+    raw = (entry_fee or "").strip()
+    if not raw or re.search(r"\bfree\b", raw, re.IGNORECASE):
+        return 0
+    match = re.search(r"(\d+(?:\.\d{1,2})?)", raw.replace(",", ""))
+    if not match:
+        return 0
+    rupees = float(match.group(1))
+    return max(0, int(round(rupees * 100)))
+
+
+def _get_razorpay_client(cfg: Settings) -> razorpay.Client:
+    if not cfg.razorpay_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Razorpay API credentials are not configured.",
+        )
+    return razorpay.Client(auth=(cfg.razorpay_key_id, cfg.razorpay_key_secret))
+
+
+async def create_razorpay_order(
+    amount_paise: int,
+    receipt: str,
+    notes: Dict[str, str],
+    cfg: Settings,
+    currency: str = "INR",
+) -> Dict[str, Any]:
+    client = _get_razorpay_client(cfg)
+    order_payload: Dict[str, Any] = {
+        "amount": amount_paise,
+        "currency": (currency or "INR").strip().upper()[:10] or "INR",
+        "receipt": receipt[:40],
+        "notes": notes,
+    }
+    try:
+        return await anyio.to_thread.run_sync(client.order.create, order_payload)
+    except razorpay.errors.BadRequestError as exc:
+        logger.warning("Razorpay order auth/request failed: %s", exc)
+        msg = str(exc)
+        code = status.HTTP_401_UNAUTHORIZED if "auth" in msg.lower() else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=msg or "Invalid Razorpay request.")
+    except Exception as exc:
+        logger.error("Razorpay order creation error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Payment gateway failed to create order.",
+        )
+
+
+async def fetch_razorpay_order(order_id: str, cfg: Settings) -> Dict[str, Any]:
+    client = _get_razorpay_client(cfg)
+    try:
+        return await anyio.to_thread.run_sync(client.order.fetch, order_id)
+    except razorpay.errors.BadRequestError as exc:
+        logger.warning("Razorpay order lookup failed: %s", exc)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Could not verify Razorpay order.")
+    except Exception as exc:
+        logger.error("Razorpay order lookup error: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Payment gateway order lookup failed.",
+        )
+
+
+def verify_razorpay_signature(order_id: str, payment_id: str, signature: str, key_secret: str) -> bool:
+    expected_sig = hmac.new(
+        key_secret.encode("utf-8"),
+        f"{order_id}|{payment_id}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected_sig, signature)
+
+
+async def verify_razorpay_payment(
+    order_id: str,
+    payment_id: str,
+    signature: str,
+    expected_amount_paise: int,
+    tournament_id: str,
+    uid: str,
+    cfg: Settings,
+) -> None:
+    if not verify_razorpay_signature(order_id, payment_id, signature, cfg.razorpay_key_secret):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid Razorpay payment signature.",
+        )
+    order = await fetch_razorpay_order(order_id, cfg)
+    notes = order.get("notes") or {}
+    if (
+        int(order.get("amount") or 0) != expected_amount_paise
+        or str(notes.get("tournamentId", "")) != str(tournament_id)
+        or str(notes.get("uid", "")) != uid
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Razorpay order details do not match this registration.",
+        )
+
+
+def _validate_registration_eligibility(
+    store: StoreType, tournament_id: str, user: Optional[Dict[str, Any]]
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sign in with Google to register for tournaments.",
+        )
+    if store.is_member_banned(user["uid"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account is banned from tournament participation.",
+        )
+    tournament = store.get_tournament(tournament_id)
+    if not tournament:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+    if (tournament.get("status") or "").strip().lower() != "open":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Registration is closed (current status: {tournament.get('status', 'Upcoming')}).",
+        )
+    if store.get_user_registration(tournament_id, user["uid"]):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already registered for this tournament.",
+        )
+    max_slots = int(tournament.get("maxSlots") or 0)
+    if max_slots > 0 and int(tournament.get("registrationCount") or 0) >= max_slots:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This tournament is full. All slots have been claimed.",
+        )
+    return user, tournament
+
+
+def _clean_registration_fields(body: TournamentRegisterRequest) -> Dict[str, str]:
+    fields = {
+        "team_name": body.teamName.strip()[:60],
+        "captain_ign": body.captainIgn.strip()[:50],
+        "in_game_id": body.inGameId.strip()[:50],
+        "squad_players": body.squadPlayers.strip()[:240],
+        "contact": body.contact.strip()[:80],
+        "payment_ref": body.paymentRef.strip()[:80],
+    }
+    if not fields["team_name"] or not fields["captain_ign"] or not fields["in_game_id"] or not fields["contact"]:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Team name, captain IGN, in-game ID, and WhatsApp number are required.",
+        )
+    return fields
 
 
 class ChatConnectionManager:
@@ -183,6 +357,8 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         return {
             "firebaseEnabled": cfg.firebase_enabled,
             "firebaseConfig": cfg.firebase_config if cfg.firebase_enabled else {},
+            "razorpayEnabled": cfg.razorpay_enabled,
+            "razorpayKeyId": cfg.razorpay_key_id if cfg.razorpay_enabled else "",
         }
 
     @app.get("/api/site-data")
@@ -284,53 +460,138 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             return {"registrations": []}
         return {"registrations": store.list_user_registrations(user["uid"])}
 
+    @app.post("/api/create-order")
+    async def api_create_order(body: CreateOrderRequest) -> dict:
+        if body.amount < 100:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Minimum amount is 100 paise.",
+            )
+        if not cfg.razorpay_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Razorpay API credentials are not configured.",
+            )
+        receipt = body.receipt.strip() or f"uec_order_{int(time.time())}"
+        order = await create_razorpay_order(
+            amount_paise=body.amount,
+            receipt=receipt,
+            notes={},
+            cfg=cfg,
+            currency=body.currency,
+        )
+        return {
+            "order_id": order["id"],
+            "amount": order.get("amount", body.amount),
+            "currency": order.get("currency", body.currency),
+            "key_id": cfg.razorpay_key_id,
+        }
+
+    @app.post("/api/verify-payment")
+    async def api_verify_payment(body: VerifyPaymentRequest) -> dict:
+        order_id = body.razorpay_order_id.strip()
+        payment_id = body.razorpay_payment_id.strip()
+        signature = body.razorpay_signature.strip()
+        if not (order_id and payment_id and signature):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Missing razorpay_order_id, razorpay_payment_id, or razorpay_signature.",
+            )
+        if not cfg.razorpay_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Razorpay API credentials are not configured.",
+            )
+        if not verify_razorpay_signature(order_id, payment_id, signature, cfg.razorpay_key_secret):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid payment signature.",
+            )
+        return {
+            "verified": True,
+            "razorpay_order_id": order_id,
+            "razorpay_payment_id": payment_id,
+        }
+
+    @app.post("/api/tournaments/{tournament_id}/razorpay-order")
+    async def create_tournament_razorpay_order(
+        tournament_id: str, body: TournamentRegisterRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        user, tournament = _validate_registration_eligibility(
+            store, tournament_id, get_current_user(request, cfg)
+        )
+        fields = _clean_registration_fields(body)
+        amount_paise = parse_entry_fee_paise(tournament.get("entryFee", ""))
+        if amount_paise <= 0:
+            return {"free": True, "amountPaise": 0}
+        if not cfg.razorpay_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Razorpay payment gateway is not configured.",
+            )
+        if amount_paise < 100:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Minimum online entry fee is ₹1.",
+            )
+        receipt = f"uec_{tournament['id']}_{int(time.time())}"
+        notes = {
+            "tournamentId": str(tournament["id"]),
+            "uid": user["uid"],
+            "teamName": fields["team_name"],
+        }
+        order = await create_razorpay_order(amount_paise, receipt, notes, cfg)
+        return {
+            "free": False,
+            "keyId": cfg.razorpay_key_id,
+            "orderId": order["id"],
+            "amountPaise": amount_paise,
+            "currency": order.get("currency", "INR"),
+            "tournamentTitle": tournament["title"],
+        }
+
     @app.post("/api/tournaments/{tournament_id}/register", status_code=status.HTTP_201_CREATED)
     async def register_tournament(
         tournament_id: str, body: TournamentRegisterRequest, request: Request
     ) -> dict:
         store = get_store()
-        user = get_current_user(request, cfg)
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Sign in with Google to register for tournaments.",
-            )
-        if store.is_member_banned(user["uid"]):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Your account is banned from tournament participation.",
-            )
-        tournament = store.get_tournament(tournament_id)
-        if not tournament:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
-        if (tournament.get("status") or "").strip().lower() != "open":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Registration is closed (current status: {tournament.get('status', 'Upcoming')}).",
-            )
-        if store.get_user_registration(tournament_id, user["uid"]):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="You have already registered for this tournament.",
-            )
-        max_slots = int(tournament.get("maxSlots") or 0)
-        if max_slots > 0 and int(tournament.get("registrationCount") or 0) >= max_slots:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="This tournament is full. All slots have been claimed.",
-            )
+        user, tournament = _validate_registration_eligibility(
+            store, tournament_id, get_current_user(request, cfg)
+        )
+        fields = _clean_registration_fields(body)
+        amount_paise = parse_entry_fee_paise(tournament.get("entryFee", ""))
 
-        team_name = body.teamName.strip()[:60]
-        captain_ign = body.captainIgn.strip()[:50]
-        in_game_id = body.inGameId.strip()[:50]
-        squad_players = body.squadPlayers.strip()[:240]
-        contact = body.contact.strip()[:80]
-        payment_ref = body.paymentRef.strip()[:80]
-        if not team_name or not captain_ign or not in_game_id or not contact:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Team name, captain IGN, in-game ID, and WhatsApp number are required.",
+        rzp_order_id = body.razorpayOrderId.strip()[:80]
+        rzp_payment_id = body.razorpayPaymentId.strip()[:80]
+        rzp_signature = body.razorpaySignature.strip()[:140]
+
+        if amount_paise > 0 and cfg.razorpay_enabled:
+            if not (rzp_order_id and rzp_payment_id and rzp_signature):
+                raise HTTPException(
+                    status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                    detail="Complete Razorpay payment to confirm your registration.",
+                )
+            await verify_razorpay_payment(
+                order_id=rzp_order_id,
+                payment_id=rzp_payment_id,
+                signature=rzp_signature,
+                expected_amount_paise=amount_paise,
+                tournament_id=tournament["id"],
+                uid=user["uid"],
+                cfg=cfg,
             )
+            payment_ref = rzp_payment_id
+            payment_status = "Paid"
+            reg_status = "Approved"
+        elif amount_paise == 0:
+            payment_ref = fields["payment_ref"]
+            payment_status = "Free"
+            reg_status = "Pending"
+        else:
+            payment_ref = fields["payment_ref"]
+            payment_status = "Manual" if payment_ref else "Pending"
+            reg_status = "Pending"
 
         reg = store.create_registration(
             tournament_id=tournament["id"],
@@ -339,12 +600,17 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             uid=user["uid"],
             user_name=user["name"],
             user_email=user.get("email", ""),
-            team_name=team_name,
-            captain_ign=captain_ign,
-            in_game_id=in_game_id,
-            squad_players=squad_players,
-            contact=contact,
+            team_name=fields["team_name"],
+            captain_ign=fields["captain_ign"],
+            in_game_id=fields["in_game_id"],
+            squad_players=fields["squad_players"],
+            contact=fields["contact"],
             payment_ref=payment_ref,
+            payment_status=payment_status,
+            razorpay_order_id=rzp_order_id,
+            razorpay_payment_id=rzp_payment_id,
+            amount_paise=amount_paise if payment_status == "Paid" else 0,
+            status_label=reg_status,
         )
         return {"registration": reg}
 

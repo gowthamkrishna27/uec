@@ -82,6 +82,138 @@
         return count === 1 ? '1 Squad Registered' : count + ' Squads Registered';
     }
 
+    function parseEntryFeePaise(raw) {
+        var str = $.trim(raw || '');
+        if (!str || /\bfree\b/i.test(str)) {
+            return 0;
+        }
+        var match = str.replace(/,/g, '').match(/(\d+(?:\.\d{1,2})?)/);
+        if (!match) {
+            return 0;
+        }
+        return Math.max(0, Math.round(parseFloat(match[1]) * 100));
+    }
+
+    function formatRupees(paise) {
+        var rupees = paise / 100;
+        return '₹' + (paise % 100 === 0 ? String(rupees) : rupees.toFixed(2));
+    }
+
+    function isRazorpayActiveFor(t) {
+        if (!t || !window.UECAuth || typeof window.UECAuth.getPaymentConfig !== 'function') {
+            return false;
+        }
+        var payCfg = window.UECAuth.getPaymentConfig() || {};
+        return Boolean(payCfg.razorpayEnabled && parseEntryFeePaise(t.entryFee) >= 100);
+    }
+
+    function submitRegistrationPayload(tournamentId, payload, $btn, idleLabel) {
+        return window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(tournamentId) + '/register', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+        })
+            .then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Registration failed.');
+                    }
+                    return body;
+                });
+            })
+            .then(function (data) {
+                if (data && data.registration) {
+                    myRegistrationsByTournament[String(data.registration.tournamentId)] = data.registration;
+                    cachedTournaments = cachedTournaments.map(function (item) {
+                        if (String(item.id) === String(data.registration.tournamentId)) {
+                            item.registrationCount = Number(item.registrationCount || 0) + 1;
+                        }
+                        return item;
+                    });
+                    renderAllTournaments(true);
+                    renderRegistrationModalBody();
+                    var okText = data.registration.paymentStatus === 'Paid'
+                        ? 'Payment verified and squad slot confirmed.'
+                        : 'Squad entry confirmed and queued as Pending review.';
+                    $('#uecRegModalFeedback').addClass('is-success').text(okText).show();
+                }
+            })
+            .catch(function (err) {
+                $('#uecRegModalFeedback')
+                    .addClass('is-error')
+                    .text((err && err.message) || 'Could not submit registration.')
+                    .show();
+            })
+            .finally(function () {
+                $btn.prop('disabled', false).text(idleLabel);
+            });
+    }
+
+    function startRazorpayCheckout(t, payload, $btn, idleLabel) {
+        var $feedback = $('#uecRegModalFeedback');
+        Promise.all([
+            window.UECAuth.ensureRazorpay(),
+            window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(t.id) + '/razorpay-order', {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Could not start payment.');
+                    }
+                    return body;
+                });
+            })
+        ])
+            .then(function (results) {
+                var order = results[1];
+                if (order.free) {
+                    return submitRegistrationPayload(t.id, payload, $btn, idleLabel);
+                }
+                var user = (window.UECAuth.getUser && window.UECAuth.getUser()) || {};
+                var rzp = new window.Razorpay({
+                    key: order.keyId,
+                    amount: order.amountPaise,
+                    currency: order.currency || 'INR',
+                    name: 'UNITE ESPORTS COMMUNITY',
+                    description: order.tournamentTitle || t.title || 'Tournament Entry',
+                    order_id: order.orderId,
+                    prefill: {
+                        name: payload.captainIgn || user.name || '',
+                        email: user.email || '',
+                        contact: payload.contact || ''
+                    },
+                    theme: { color: '#dc2626' },
+                    handler: function (resp) {
+                        $btn.prop('disabled', true).text('Verifying...');
+                        var verifiedPayload = Object.assign({}, payload, {
+                            razorpayOrderId: resp.razorpay_order_id || '',
+                            razorpayPaymentId: resp.razorpay_payment_id || '',
+                            razorpaySignature: resp.razorpay_signature || ''
+                        });
+                        submitRegistrationPayload(t.id, verifiedPayload, $btn, idleLabel);
+                    },
+                    modal: {
+                        ondismiss: function () {
+                            $btn.prop('disabled', false).text(idleLabel);
+                        }
+                    }
+                });
+                rzp.on('payment.failed', function (evt) {
+                    var msg = (evt && evt.error && evt.error.description) || 'Payment failed or was cancelled.';
+                    $feedback.addClass('is-error').text(msg).show();
+                    $btn.prop('disabled', false).text(idleLabel);
+                });
+                rzp.open();
+            })
+            .catch(function (err) {
+                $feedback
+                    .addClass('is-error')
+                    .text((err && err.message) || 'Payment initialization failed.')
+                    .show();
+                $btn.prop('disabled', false).text(idleLabel);
+            });
+    }
+
     function ensureRegistrationModal() {
         var $backdrop = $('#uecRegModalBackdrop');
         if ($backdrop.length) {
@@ -225,7 +357,12 @@
                 return;
             }
 
-            var $btn = $('#uecRegSubmitBtn').prop('disabled', true).text('Registering...');
+            var t = findTournamentById(activeModalTournamentId);
+            var useRazorpay = isRazorpayActiveFor(t);
+            var idleLabel = useRazorpay
+                ? ('Pay ' + formatRupees(parseEntryFeePaise(t.entryFee)) + ' & Register')
+                : 'Confirm Registration';
+            var $btn = $('#uecRegSubmitBtn').prop('disabled', true).text(useRazorpay ? 'Opening Razorpay...' : 'Registering...');
             var teammates = ['#uecRegP2', '#uecRegP3', '#uecRegP4']
                 .map(function (sel) { return $.trim($(sel).val()); })
                 .filter(Boolean)
@@ -240,44 +377,11 @@
                 squadPlayers: teammates.slice(0, 240)
             };
 
-            window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(activeModalTournamentId) + '/register', {
-                method: 'POST',
-                body: JSON.stringify(payload)
-            })
-                .then(function (r) {
-                    return r.json().then(function (body) {
-                        if (!r.ok) {
-                            throw new Error((body && body.detail) || 'Registration failed.');
-                        }
-                        return body;
-                    });
-                })
-                .then(function (data) {
-                    if (data && data.registration) {
-                        myRegistrationsByTournament[String(data.registration.tournamentId)] = data.registration;
-                        cachedTournaments = cachedTournaments.map(function (item) {
-                            if (String(item.id) === String(data.registration.tournamentId)) {
-                                item.registrationCount = Number(item.registrationCount || 0) + 1;
-                            }
-                            return item;
-                        });
-                        renderAllTournaments(true);
-                        renderRegistrationModalBody();
-                        $('#uecRegModalFeedback')
-                            .addClass('is-success')
-                            .text('Squad entry confirmed and queued as Pending review.')
-                            .show();
-                    }
-                })
-                .catch(function (err) {
-                    $feedback
-                        .addClass('is-error')
-                        .text((err && err.message) || 'Could not submit registration.')
-                        .show();
-                })
-                .finally(function () {
-                    $btn.prop('disabled', false).text('Confirm Registration');
-                });
+            if (useRazorpay) {
+                startRazorpayCheckout(t, payload, $btn, idleLabel);
+            } else {
+                submitRegistrationPayload(activeModalTournamentId, payload, $btn, idleLabel);
+            }
         });
 
         return $backdrop;
@@ -327,20 +431,42 @@
 
         var qrSrc = safeUrl(t.qrCodeUrl);
         var $qrBox = $('#uecRegQrBox').empty().removeClass('has-img');
-        $('#uecRegQrHeading').text(t.entryFee ? ('SCAN QR · ' + t.entryFee) : 'SCAN QR');
-        if (qrSrc !== '#') {
-            $qrBox.addClass('has-img').append(
-                $('<img>').attr({ src: qrSrc, alt: 'Tournament Payment QR Code' })
+        var useRazorpay = isRazorpayActiveFor(t);
+        var feePaise = parseEntryFeePaise(t.entryFee);
+
+        if (useRazorpay) {
+            $('#uecRegQrHeading').text('RAZORPAY CHECKOUT');
+            $qrBox.replaceWith(
+                $('<div id="uecRegQrBox" class="uec-reg-rzp-box">').append(
+                    $('<div>').addClass('uec-reg-rzp-amount').text(formatRupees(feePaise)),
+                    $('<div>').addClass('uec-reg-rzp-methods').text('UPI · Cards · NetBanking'),
+                    $('<span>').addClass('uec-reg-rzp-badge').text('Instant Confirmation')
+                )
             );
+            $('#uecRegPaymentRef').hide();
+            $('#uecRegSubmitBtn').text('Pay ' + formatRupees(feePaise) + ' & Register');
         } else {
-            $qrBox.html(
-                '<svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-                '<rect x="3" y="3" width="7" height="7" rx="1"></rect>' +
-                '<rect x="14" y="3" width="7" height="7" rx="1"></rect>' +
-                '<rect x="3" y="14" width="7" height="7" rx="1"></rect>' +
-                '<path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"></path>' +
-                '</svg><span>QR CODE</span>'
-            );
+            if ($('#uecRegQrBox').hasClass('uec-reg-rzp-box')) {
+                $('#uecRegQrBox').replaceWith('<div class="uec-reg-qr-box" id="uecRegQrBox"></div>');
+                $qrBox = $('#uecRegQrBox');
+            }
+            $('#uecRegQrHeading').text(t.entryFee ? ('SCAN QR · ' + t.entryFee) : 'SCAN QR');
+            $('#uecRegPaymentRef').show();
+            $('#uecRegSubmitBtn').text('Confirm Registration');
+            if (qrSrc !== '#') {
+                $qrBox.addClass('has-img').append(
+                    $('<img>').attr({ src: qrSrc, alt: 'Tournament Payment QR Code' })
+                );
+            } else {
+                $qrBox.html(
+                    '<svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                    '<rect x="3" y="3" width="7" height="7" rx="1"></rect>' +
+                    '<rect x="14" y="3" width="7" height="7" rx="1"></rect>' +
+                    '<rect x="3" y="14" width="7" height="7" rx="1"></rect>' +
+                    '<path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"></path>' +
+                    '</svg><span>QR CODE</span>'
+                );
+            }
         }
 
         var user = window.UECAuth && typeof window.UECAuth.getUser === 'function' ? window.UECAuth.getUser() : null;
@@ -674,8 +800,8 @@
                 renderAllTournaments(true);
             });
 
-        if (typeof window.UECAuth.onChange === 'function') {
-            window.UECAuth.onChange(function () {
+        if (typeof window.UECAuth.onAuthChange === 'function') {
+            window.UECAuth.onAuthChange(function () {
                 fetchMyRegistrations();
             });
         }

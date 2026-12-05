@@ -151,6 +151,10 @@ class SQLiteStore:
                     squad_players TEXT NOT NULL DEFAULT '',
                     contact TEXT NOT NULL DEFAULT '',
                     payment_ref TEXT NOT NULL DEFAULT '',
+                    payment_status TEXT NOT NULL DEFAULT 'Pending',
+                    razorpay_order_id TEXT NOT NULL DEFAULT '',
+                    razorpay_payment_id TEXT NOT NULL DEFAULT '',
+                    amount_paise INTEGER NOT NULL DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'Pending',
                     created_at INTEGER NOT NULL,
                     UNIQUE(tournament_id, uid)
@@ -158,8 +162,15 @@ class SQLiteStore:
                 """
             )
             r_cols = {row[1] for row in conn.execute("PRAGMA table_info(tournament_registrations)").fetchall()}
-            if "payment_ref" not in r_cols:
-                conn.execute("ALTER TABLE tournament_registrations ADD COLUMN payment_ref TEXT NOT NULL DEFAULT ''")
+            for col_name, col_def in (
+                ("payment_ref", "TEXT NOT NULL DEFAULT ''"),
+                ("payment_status", "TEXT NOT NULL DEFAULT 'Pending'"),
+                ("razorpay_order_id", "TEXT NOT NULL DEFAULT ''"),
+                ("razorpay_payment_id", "TEXT NOT NULL DEFAULT ''"),
+                ("amount_paise", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if col_name not in r_cols:
+                    conn.execute(f"ALTER TABLE tournament_registrations ADD COLUMN {col_name} {col_def}")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS blog_posts (
@@ -453,6 +464,12 @@ class SQLiteStore:
             conn.commit()
         return cur.rowcount > 0
 
+    _REG_SELECT = (
+        "id, tournament_id, tournament_title, game, uid, user_name, user_email, "
+        "team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, "
+        "payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, created_at"
+    )
+
     def _row_to_registration(self, r: sqlite3.Row) -> Dict[str, Any]:
         return {
             "id": str(r["id"]),
@@ -468,6 +485,10 @@ class SQLiteStore:
             "squadPlayers": r["squad_players"],
             "contact": r["contact"],
             "paymentRef": r["payment_ref"],
+            "paymentStatus": r["payment_status"],
+            "razorpayOrderId": r["razorpay_order_id"],
+            "razorpayPaymentId": r["razorpay_payment_id"],
+            "amountPaise": int(r["amount_paise"] or 0),
             "status": r["status"],
             "createdAt": r["created_at"],
         }
@@ -477,12 +498,7 @@ class SQLiteStore:
             return None
         with self._connect() as conn:
             r = conn.execute(
-                """
-                SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
-                       team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
-                FROM tournament_registrations
-                WHERE tournament_id = ? AND uid = ?
-                """,
+                f"SELECT {self._REG_SELECT} FROM tournament_registrations WHERE tournament_id = ? AND uid = ?",
                 (int(tournament_id), uid),
             ).fetchone()
         return self._row_to_registration(r) if r else None
@@ -501,17 +517,24 @@ class SQLiteStore:
         squad_players: str = "",
         contact: str = "",
         payment_ref: str = "",
+        payment_status: str = "Pending",
+        razorpay_order_id: str = "",
+        razorpay_payment_id: str = "",
+        amount_paise: int = 0,
+        status_label: str = "Pending",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
         tid = int(tournament_id)
+        amt = max(0, int(amount_paise or 0))
         with self._connect() as conn:
             cur = conn.execute(
                 """
                 INSERT INTO tournament_registrations (
                     tournament_id, tournament_title, game, uid, user_name, user_email,
-                    team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                    team_name, captain_ign, in_game_id, squad_players, contact, payment_ref,
+                    payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     tid,
@@ -526,6 +549,11 @@ class SQLiteStore:
                     squad_players,
                     contact,
                     payment_ref,
+                    payment_status,
+                    razorpay_order_id,
+                    razorpay_payment_id,
+                    amt,
+                    status_label,
                     now,
                 ),
             )
@@ -545,20 +573,18 @@ class SQLiteStore:
             "squadPlayers": squad_players,
             "contact": contact,
             "paymentRef": payment_ref,
-            "status": "Pending",
+            "paymentStatus": payment_status,
+            "razorpayOrderId": razorpay_order_id,
+            "razorpayPaymentId": razorpay_payment_id,
+            "amountPaise": amt,
+            "status": status_label,
             "createdAt": now,
         }
 
     def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
-                """
-                SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
-                       team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
-                FROM tournament_registrations
-                WHERE uid = ?
-                ORDER BY id DESC
-                """,
+                f"SELECT {self._REG_SELECT} FROM tournament_registrations WHERE uid = ? ORDER BY id DESC",
                 (uid,),
             ).fetchall()
         return [self._row_to_registration(r) for r in rows]
@@ -569,25 +595,12 @@ class SQLiteStore:
         with self._connect() as conn:
             if tournament_id and tournament_id.isdigit():
                 rows = conn.execute(
-                    """
-                    SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
-                           team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
-                    FROM tournament_registrations
-                    WHERE tournament_id = ?
-                    ORDER BY id DESC
-                    LIMIT ?
-                    """,
+                    f"SELECT {self._REG_SELECT} FROM tournament_registrations WHERE tournament_id = ? ORDER BY id DESC LIMIT ?",
                     (int(tournament_id), limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    """
-                    SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
-                           team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
-                    FROM tournament_registrations
-                    ORDER BY id DESC
-                    LIMIT ?
-                    """,
+                    f"SELECT {self._REG_SELECT} FROM tournament_registrations ORDER BY id DESC LIMIT ?",
                     (limit,),
                 ).fetchall()
         return [self._row_to_registration(r) for r in rows]

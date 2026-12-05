@@ -286,6 +286,10 @@ class FirestoreStore:
             "squadPlayers": d.get("squadPlayers", ""),
             "contact": d.get("contact", ""),
             "paymentRef": d.get("paymentRef", ""),
+            "paymentStatus": d.get("paymentStatus", "Pending"),
+            "razorpayOrderId": d.get("razorpayOrderId", ""),
+            "razorpayPaymentId": d.get("razorpayPaymentId", ""),
+            "amountPaise": int(d.get("amountPaise", 0) or 0),
             "status": d.get("status", "Pending"),
             "createdAt": d.get("createdAt", 0),
         }
@@ -311,9 +315,15 @@ class FirestoreStore:
         squad_players: str = "",
         contact: str = "",
         payment_ref: str = "",
+        payment_status: str = "Pending",
+        razorpay_order_id: str = "",
+        razorpay_payment_id: str = "",
+        amount_paise: int = 0,
+        status_label: str = "Pending",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
         doc_id = f"{tournament_id}_{uid}"
+        amt = max(0, int(amount_paise or 0))
         payload = {
             "tournamentId": str(tournament_id),
             "tournamentTitle": tournament_title,
@@ -327,7 +337,11 @@ class FirestoreStore:
             "squadPlayers": squad_players,
             "contact": contact,
             "paymentRef": payment_ref,
-            "status": "Pending",
+            "paymentStatus": payment_status,
+            "razorpayOrderId": razorpay_order_id,
+            "razorpayPaymentId": razorpay_payment_id,
+            "amountPaise": amt,
+            "status": status_label,
             "createdAt": now,
         }
         self.client.collection("tournament_registrations").document(doc_id).set(payload)

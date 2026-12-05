@@ -20,6 +20,8 @@ def _make_settings(tmp_path: Path, project_id: str = "uec-test-project") -> Sett
     cfg.session_secret = "test-secret-key-for-uec-pytest"
     cfg.db_backend = "sqlite"
     cfg.db_path = tmp_path / "test_uec.db"
+    cfg.razorpay_key_id = ""
+    cfg.razorpay_key_secret = ""
     return cfg
 
 
@@ -300,3 +302,147 @@ async def test_tournament_registration_flow(tmp_path: Path, monkeypatch) -> None
         assert (await adm.delete(f"/api/admin/tournaments/{tid}")).status_code == 200
         ov_after = (await adm.get("/api/admin/overview")).json()
         assert ov_after["stats"]["registrationsCount"] == 0
+
+
+@pytest.mark.asyncio
+async def test_razorpay_tournament_payment_flow(tmp_path: Path, monkeypatch) -> None:
+    import hashlib
+    import hmac
+
+    assert main_module.parse_entry_fee_paise("") == 0
+    assert main_module.parse_entry_fee_paise("Free Entry") == 0
+    assert main_module.parse_entry_fee_paise("₹50 / Squad") == 5000
+    assert main_module.parse_entry_fee_paise("199.50") == 19950
+
+    fake_users = {
+        "p1": {"uid": "uid_pay_1", "name": "PayPlayer", "email": "pay@uec.gg", "photoURL": "", "isAdmin": False},
+        "adm": {"uid": "uid_adm", "name": "Admin", "email": "admin@uec.gg", "photoURL": "", "isAdmin": True},
+    }
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", lambda tok, cfg: dict(fake_users[tok]))
+
+    created_orders = {}
+
+    async def fake_create_order(
+        amount_paise: int, receipt: str, notes: dict, cfg: Settings, currency: str = "INR"
+    ):
+        order = {"id": "order_rzp_123", "amount": amount_paise, "currency": currency, "notes": notes}
+        created_orders[order["id"]] = order
+        return order
+
+    async def fake_fetch_order(order_id: str, cfg: Settings):
+        return created_orders[order_id]
+
+    monkeypatch.setattr(main_module, "create_razorpay_order", fake_create_order)
+    monkeypatch.setattr(main_module, "fetch_razorpay_order", fake_fetch_order)
+
+    cfg = _make_settings(tmp_path)
+    cfg.razorpay_key_id = "rzp_test_key123"
+    cfg.razorpay_key_secret = "rzp_test_secret_abc"
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p1:
+        public_cfg = (await p1.get("/api/config")).json()
+        assert public_cfg["razorpayEnabled"] is True
+        assert public_cfg["razorpayKeyId"] == "rzp_test_key123"
+        assert "rzp_test_secret_abc" not in str(public_cfg)
+
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+        assert (await p1.post("/api/auth/firebase", json={"id_token": "p1"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "UEC Paid Cup", "game": "BGMI", "entryFee": "₹50 / Squad", "status": "Open"},
+        )
+        assert t_res.status_code == 201
+        tid = t_res.json()["tournament"]["id"]
+
+        base_payload = {
+            "teamName": "Paid Squad",
+            "captainIgn": "PayCap",
+            "inGameId": "511223344",
+            "contact": "9876543210",
+        }
+
+        # Direct register without Razorpay payment blocked with 402
+        assert (await p1.post(f"/api/tournaments/{tid}/register", json=base_payload)).status_code == 402
+
+        order_res = await p1.post(f"/api/tournaments/{tid}/razorpay-order", json=base_payload)
+        assert order_res.status_code == 200
+        order_data = order_res.json()
+        assert order_data["orderId"] == "order_rzp_123"
+        assert order_data["amountPaise"] == 5000
+
+        # Invalid signature rejected
+        bad_reg = await p1.post(
+            f"/api/tournaments/{tid}/register",
+            json={
+                **base_payload,
+                "razorpayOrderId": "order_rzp_123",
+                "razorpayPaymentId": "pay_rzp_999",
+                "razorpaySignature": "bad_sig",
+            },
+        )
+        assert bad_reg.status_code == 400
+
+        valid_sig = hmac.new(
+            cfg.razorpay_key_secret.encode("utf-8"),
+            b"order_rzp_123|pay_rzp_999",
+            hashlib.sha256,
+        ).hexdigest()
+
+        good_reg = await p1.post(
+            f"/api/tournaments/{tid}/register",
+            json={
+                **base_payload,
+                "razorpayOrderId": "order_rzp_123",
+                "razorpayPaymentId": "pay_rzp_999",
+                "razorpaySignature": valid_sig,
+            },
+        )
+        assert good_reg.status_code == 201
+        reg = good_reg.json()["registration"]
+        assert reg["paymentStatus"] == "Paid"
+        assert reg["status"] == "Approved"
+        assert reg["razorpayPaymentId"] == "pay_rzp_999"
+        assert reg["amountPaise"] == 5000
+
+        # Standard /api/create-order & /api/verify-payment endpoints
+        assert (await p1.post("/api/create-order", json={"amount": 50})).status_code == 400
+        std_order = await p1.post("/api/create-order", json={"amount": 5000, "currency": "INR", "receipt": "rcpt_1"})
+        assert std_order.status_code == 200
+        assert std_order.json()["order_id"] == "order_rzp_123"
+        assert std_order.json()["amount"] == 5000
+
+        assert (await p1.post("/api/verify-payment", json={"razorpay_order_id": "order_rzp_123"})).status_code == 400
+        assert (
+            await p1.post(
+                "/api/verify-payment",
+                json={
+                    "razorpay_order_id": "order_rzp_123",
+                    "razorpay_payment_id": "pay_rzp_999",
+                    "razorpay_signature": "wrong",
+                },
+            )
+        ).status_code == 400
+
+        verified = await p1.post(
+            "/api/verify-payment",
+            json={
+                "razorpay_order_id": "order_rzp_123",
+                "razorpay_payment_id": "pay_rzp_999",
+                "razorpay_signature": valid_sig,
+            },
+        )
+        assert verified.status_code == 200
+        assert verified.json()["verified"] is True
+
+    # Missing Razorpay credentials returns 401 on /api/create-order
+    monkeypatch.undo()
+    unconfigured_cfg = _make_settings(tmp_path)
+    unconfigured_app = main_module.create_app(unconfigured_cfg)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=unconfigured_app), base_url="http://testserver"
+    ) as client:
+        assert (await client.post("/api/create-order", json={"amount": 5000})).status_code == 401

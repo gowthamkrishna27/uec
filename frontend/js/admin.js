@@ -339,7 +339,9 @@ $(document).ready(function () {
                 if (reg.contact) {
                     line2Parts.push('WhatsApp: ' + reg.contact);
                 }
-                if (reg.paymentRef) {
+                if (reg.paymentStatus === 'Paid') {
+                    line2Parts.push('Paid via Razorpay (' + (reg.paymentRef || reg.razorpayPaymentId || '') + ')');
+                } else if (reg.paymentRef) {
                     line2Parts.push('Payment Ref: ' + reg.paymentRef);
                 }
                 if (reg.squadPlayers) {
@@ -752,7 +754,7 @@ $(document).ready(function () {
                 return '"' + String(val || '').replace(/"/g, '""') + '"';
             }
             var lines = [
-                ['Tournament', 'Game', 'Team Name', 'Captain IGN', 'In-Game UID', 'WhatsApp', 'Payment Ref', 'Squad Roster', 'Account Email', 'Status'].map(csvCell).join(',')
+                ['Tournament', 'Game', 'Team Name', 'Captain IGN', 'In-Game UID', 'WhatsApp', 'Payment Status', 'Payment Ref', 'Squad Roster', 'Account Email', 'Status'].map(csvCell).join(',')
             ];
             rows.forEach(function (r) {
                 lines.push([
@@ -762,6 +764,7 @@ $(document).ready(function () {
                     r.captainIgn,
                     r.inGameId,
                     r.contact,
+                    r.paymentStatus || 'Pending',
                     r.paymentRef,
                     r.squadPlayers,
                     r.userEmail,

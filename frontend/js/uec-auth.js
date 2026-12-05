@@ -4,8 +4,11 @@
     var currentUser = null;
     var firebaseConfig = null;
     var firebaseEnabled = false;
+    var razorpayEnabled = false;
+    var razorpayKeyId = '';
     var configLoaded = false;
     var firebaseSdkPromise = null;
+    var razorpaySdkPromise = null;
     var authListeners = [];
     var toastTimer = null;
 
@@ -214,12 +217,29 @@
         return firebaseSdkPromise;
     }
 
+    function ensureRazorpay() {
+        if (window.Razorpay) {
+            return Promise.resolve();
+        }
+        if (razorpaySdkPromise) {
+            return razorpaySdkPromise;
+        }
+        razorpaySdkPromise = loadScript('https://checkout.razorpay.com/v1/checkout.js')
+            .catch(function (err) {
+                razorpaySdkPromise = null;
+                throw err;
+            });
+        return razorpaySdkPromise;
+    }
+
     function loadBackendState() {
         var cfgPromise = apiFetch('/api/config')
             .then(function (r) { return r.ok ? r.json() : {}; })
             .then(function (data) {
                 firebaseEnabled = Boolean(data && data.firebaseEnabled);
                 firebaseConfig = (data && data.firebaseConfig) ? data.firebaseConfig : null;
+                razorpayEnabled = Boolean(data && data.razorpayEnabled);
+                razorpayKeyId = (data && data.razorpayKeyId) ? String(data.razorpayKeyId) : '';
                 configLoaded = true;
             })
             .catch(function () {
@@ -341,6 +361,10 @@
         },
         signInWithGoogle: signInWithGoogle,
         signOut: signOut,
+        getPaymentConfig: function () {
+            return { razorpayEnabled: razorpayEnabled, razorpayKeyId: razorpayKeyId };
+        },
+        ensureRazorpay: ensureRazorpay,
         refresh: loadBackendState
     };
 
