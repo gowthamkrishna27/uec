@@ -805,6 +805,11 @@
                 fetchMyRegistrations();
             });
         }
+        $(window).on('uec:config-loaded', function () {
+            if (activeModalTournamentId) {
+                renderRegistrationModalBody();
+            }
+        });
 
         $('#uecBlogSearchForm').on('submit', function (e) {
             e.preventDefault();

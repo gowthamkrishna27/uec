@@ -241,6 +241,7 @@
                 razorpayEnabled = Boolean(data && data.razorpayEnabled);
                 razorpayKeyId = (data && data.razorpayKeyId) ? String(data.razorpayKeyId) : '';
                 configLoaded = true;
+                $(window).trigger('uec:config-loaded');
             })
             .catch(function () {
                 configLoaded = false;
