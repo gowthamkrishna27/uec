@@ -64,6 +64,9 @@ class Settings:
         self.session_cookie_name: str = "uec_session"
         self.session_max_age: int = 60 * 60 * 24 * 14
         self.cookie_secure: bool = os.getenv("UEC_COOKIE_SECURE", "").lower() in ("1", "true", "yes")
+        samesite_raw = os.getenv("UEC_COOKIE_SAMESITE", "lax").strip().lower()
+        self.cookie_samesite: str = samesite_raw if samesite_raw in ("lax", "strict", "none") else "lax"
+        self.serve_frontend: bool = os.getenv("UEC_SERVE_FRONTEND", "true").strip().lower() not in ("0", "false", "no")
         self.db_backend: str = os.getenv("UEC_DB_BACKEND", "auto").strip().lower()
         self.db_path: Path = Path(os.getenv("UEC_DB_PATH", str(BASE_DIR / "uec.db")))
         self.frontend_dir: Path = Path(os.getenv("UEC_FRONTEND_DIR", str(ROOT_DIR / "frontend")))
@@ -71,7 +74,7 @@ class Settings:
             "UEC_ALLOW_ORIGINS",
             "http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500",
         )
-        self.allow_origins = [o.strip() for o in origins_raw.split(",") if o.strip()]
+        self.allow_origins = [o.strip().rstrip("/") for o in origins_raw.split(",") if o.strip()]
 
     @property
     def firebase_config(self) -> Dict[str, str]:

@@ -200,20 +200,27 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             photo_url=user.get("photoURL", ""),
         )
         session_token = create_session_token(user, cfg.session_secret, cfg.session_max_age)
+        cookie_secure = cfg.cookie_secure or cfg.cookie_samesite == "none"
         response.set_cookie(
             key=cfg.session_cookie_name,
             value=session_token,
             max_age=cfg.session_max_age,
             httponly=True,
-            samesite="lax",
-            secure=cfg.cookie_secure,
+            samesite=cfg.cookie_samesite,
+            secure=cookie_secure,
             path="/",
         )
-        return {"authenticated": True, "user": user}
+        return {"authenticated": True, "user": user, "sessionToken": session_token}
 
     @app.post("/api/auth/logout")
     async def auth_logout(response: Response) -> dict:
-        response.delete_cookie(key=cfg.session_cookie_name, path="/")
+        cookie_secure = cfg.cookie_secure or cfg.cookie_samesite == "none"
+        response.delete_cookie(
+            key=cfg.session_cookie_name,
+            path="/",
+            samesite=cfg.cookie_samesite,
+            secure=cookie_secure,
+        )
         return {"authenticated": False}
 
     @app.get("/api/chat/messages")
@@ -404,8 +411,12 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         except Exception:
             manager.disconnect(websocket)
 
-    if cfg.frontend_dir.is_dir():
+    if cfg.serve_frontend and cfg.frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(cfg.frontend_dir), html=True), name="frontend")
+    else:
+        @app.get("/")
+        async def api_root() -> dict:
+            return {"service": "UEC Backend API", "status": "ok", "health": "/api/health"}
 
     return app
 

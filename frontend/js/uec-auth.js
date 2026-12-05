@@ -9,9 +9,15 @@
     var authListeners = [];
     var toastTimer = null;
 
+    var SESSION_TOKEN_KEY = 'uec_session_token';
+
     function resolveApiBase() {
         if (window.UEC_API_BASE) {
             return String(window.UEC_API_BASE).replace(/\/+$/, '');
+        }
+        var metaBase = document.querySelector('meta[name="uec-api-base"]');
+        if (metaBase && metaBase.getAttribute('content')) {
+            return String(metaBase.getAttribute('content')).trim().replace(/\/+$/, '');
         }
         var loc = window.location;
         if (loc.protocol === 'file:') {
@@ -25,6 +31,30 @@
 
     var API_BASE = resolveApiBase();
 
+    function getStoredToken() {
+        if (!API_BASE) {
+            return '';
+        }
+        try {
+            return window.localStorage.getItem(SESSION_TOKEN_KEY) || '';
+        } catch (_err) {
+            return '';
+        }
+    }
+
+    function setStoredToken(token) {
+        if (!API_BASE) {
+            return;
+        }
+        try {
+            if (token) {
+                window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+            } else {
+                window.localStorage.removeItem(SESSION_TOKEN_KEY);
+            }
+        } catch (_err) {}
+    }
+
     function getWsBase() {
         if (API_BASE) {
             return API_BASE.replace(/^http/i, 'ws');
@@ -36,9 +66,15 @@
     function apiFetch(path, options) {
         var opts = options || {};
         opts.credentials = 'include';
-        if (opts.body && (!opts.headers || !opts.headers['Content-Type'])) {
-            opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+        var headers = Object.assign({}, opts.headers || {});
+        if (opts.body && !headers['Content-Type']) {
+            headers['Content-Type'] = 'application/json';
         }
+        var token = getStoredToken();
+        if (token && !headers.Authorization) {
+            headers.Authorization = 'Bearer ' + token;
+        }
+        opts.headers = headers;
         return fetch(API_BASE + path, opts);
     }
 
@@ -193,7 +229,11 @@
         var mePromise = apiFetch('/api/auth/me')
             .then(function (r) { return r.ok ? r.json() : { user: null }; })
             .then(function (data) {
-                setCurrentUser(data && data.authenticated ? data.user : null);
+                var authedUser = data && data.authenticated ? data.user : null;
+                if (!authedUser) {
+                    setStoredToken('');
+                }
+                setCurrentUser(authedUser);
                 if (data && data.banned) {
                     showToast('Your account is banned from UEC.');
                 }
@@ -219,6 +259,9 @@
                 return r.json();
             })
             .then(function (data) {
+                if (data && data.sessionToken) {
+                    setStoredToken(data.sessionToken);
+                }
                 if (data && data.user) {
                     setCurrentUser(data.user);
                     showToast('Welcome to UEC, ' + getGoogleIgn(data.user) + '!');
@@ -272,6 +315,7 @@
             })
             .catch(function () {})
             .finally(function () {
+                setStoredToken('');
                 setCurrentUser(null);
                 showToast('Signed out of UEC.');
             });

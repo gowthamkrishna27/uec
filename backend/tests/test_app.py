@@ -147,3 +147,38 @@ async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatc
     with sqlite3.connect(str(cfg.db_path)) as conn:
         row = conn.execute("SELECT is_banned FROM members WHERE uid = ?", ("uid_member_1",)).fetchone()
         assert row == (1,)
+
+
+@pytest.mark.asyncio
+async def test_api_only_mode_and_bearer_auth(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        main_module,
+        "verify_firebase_id_token",
+        lambda id_token, cfg: {
+            "uid": "uid_api_1",
+            "name": "ApiPlayer",
+            "email": "player@uec.gg",
+            "photoURL": "",
+            "isAdmin": False,
+        },
+    )
+    cfg = _make_settings(tmp_path)
+    cfg.serve_frontend = False
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        root = await client.get("/")
+        assert root.status_code == 200
+        assert root.json() == {"service": "UEC Backend API", "status": "ok", "health": "/api/health"}
+
+        login = await client.post("/api/auth/firebase", json={"id_token": "tok"})
+        assert login.status_code == 200
+        token = login.json()["sessionToken"]
+        assert token
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as bearer_client:
+        me = await bearer_client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert me.status_code == 200
+        assert me.json()["authenticated"] is True
+        assert me.json()["user"]["uid"] == "uid_api_1"
