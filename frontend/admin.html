@@ -61,6 +61,10 @@
                 <i class="fas fa-trophy"></i><span>Tournaments</span>
                 <span class="uec-nav-count" id="uecNavCountTournaments">0</span>
             </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="registrations">
+                <i class="fas fa-clipboard-check"></i><span>Registrations</span>
+                <span class="uec-nav-count" id="uecNavCountRegistrations">0</span>
+            </button>
             <button type="button" class="uec-admin-nav-btn" data-tab="blog">
                 <i class="fas fa-newspaper"></i><span>Blog Posts</span>
                 <span class="uec-nav-count" id="uecNavCountBlog">0</span>
@@ -331,8 +335,8 @@
                                 <div class="col-6 mb-3">
                                     <label class="uec-admin-label">Status</label>
                                     <select id="tStatus" class="uec-admin-input">
+                                        <option value="Open" selected>Open</option>
                                         <option value="Upcoming">Upcoming</option>
-                                        <option value="Open">Open</option>
                                         <option value="Live">Live</option>
                                         <option value="Completed">Completed</option>
                                     </select>
@@ -340,17 +344,33 @@
                             </div>
                             <div class="row">
                                 <div class="col-6 mb-3">
-                                    <label class="uec-admin-label">Schedule</label>
-                                    <input type="text" id="tSchedule" class="uec-admin-input" placeholder="Sat, 7:00 PM IST">
+                                    <label class="uec-admin-label">Timings / Schedule</label>
+                                    <input type="text" id="tSchedule" class="uec-admin-input" placeholder="Sat · 7:00 PM IST">
                                 </div>
                                 <div class="col-6 mb-3">
-                                    <label class="uec-admin-label">Format / Prize</label>
-                                    <input type="text" id="tPrize" class="uec-admin-input" placeholder="Squads · Custom Rooms">
+                                    <label class="uec-admin-label">Entry Fee</label>
+                                    <input type="text" id="tEntryFee" class="uec-admin-input" placeholder="Free or ₹50 / Squad">
                                 </div>
                             </div>
-                            <div class="mb-3">
-                                <label class="uec-admin-label">Registration Link (optional)</label>
-                                <input type="text" id="tRegisterUrl" class="uec-admin-input" placeholder="https://... or leave blank for Chat">
+                            <div class="row">
+                                <div class="col-7 mb-3">
+                                    <label class="uec-admin-label">Prize Pool</label>
+                                    <input type="text" id="tPrize" class="uec-admin-input" placeholder="₹1,000 Pool · Squads">
+                                </div>
+                                <div class="col-5 mb-3">
+                                    <label class="uec-admin-label">Max Slots (0 = ∞)</label>
+                                    <input type="number" id="tMaxSlots" class="uec-admin-input" min="0" max="500" value="0" placeholder="0">
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">Payment QR URL (optional)</label>
+                                    <input type="text" id="tQrCodeUrl" class="uec-admin-input" placeholder="img/qr.png or https://...">
+                                </div>
+                                <div class="col-6 mb-3">
+                                    <label class="uec-admin-label">External URL (optional)</label>
+                                    <input type="text" id="tRegisterUrl" class="uec-admin-input" placeholder="Leave blank for website form">
+                                </div>
                             </div>
                             <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add Tournament</button>
                         </form>
@@ -364,6 +384,37 @@
                             <div id="uecAdminTournamentsList" class="uec-admin-list"></div>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Tab: Registrations -->
+            <section class="uec-admin-tab" id="tab-registrations">
+                <div class="uec-admin-panel">
+                    <div class="uec-admin-panel-head">
+                        <h4>Squad &amp; Player Registrations</h4>
+                        <button type="button" id="uecExportRegistrationsBtn" class="uec-admin-btn">
+                            <i class="fas fa-download mr-1"></i>Export CSV
+                        </button>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-5 mb-2">
+                            <select id="uecRegFilterTournament" class="uec-admin-input">
+                                <option value="">All Tournaments</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <select id="uecRegFilterStatus" class="uec-admin-input">
+                                <option value="">All Statuses</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-2">
+                            <input type="text" id="uecRegSearch" class="uec-admin-input" placeholder="Search team, IGN, ID, contact...">
+                        </div>
+                    </div>
+                    <div id="uecAdminRegistrationsList" class="uec-admin-list"></div>
                 </div>
             </section>
 

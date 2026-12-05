@@ -121,10 +121,45 @@ class SQLiteStore:
                     status TEXT NOT NULL DEFAULT 'Upcoming',
                     prize TEXT NOT NULL DEFAULT '',
                     register_url TEXT NOT NULL DEFAULT '',
+                    entry_fee TEXT NOT NULL DEFAULT '',
+                    qr_code_url TEXT NOT NULL DEFAULT '',
+                    max_slots INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL
                 )
                 """
             )
+            t_cols = {row[1] for row in conn.execute("PRAGMA table_info(tournaments)").fetchall()}
+            if "max_slots" not in t_cols:
+                conn.execute("ALTER TABLE tournaments ADD COLUMN max_slots INTEGER NOT NULL DEFAULT 0")
+            if "entry_fee" not in t_cols:
+                conn.execute("ALTER TABLE tournaments ADD COLUMN entry_fee TEXT NOT NULL DEFAULT ''")
+            if "qr_code_url" not in t_cols:
+                conn.execute("ALTER TABLE tournaments ADD COLUMN qr_code_url TEXT NOT NULL DEFAULT ''")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tournament_registrations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tournament_id INTEGER NOT NULL,
+                    tournament_title TEXT NOT NULL,
+                    game TEXT NOT NULL,
+                    uid TEXT NOT NULL,
+                    user_name TEXT NOT NULL,
+                    user_email TEXT NOT NULL DEFAULT '',
+                    team_name TEXT NOT NULL,
+                    captain_ign TEXT NOT NULL,
+                    in_game_id TEXT NOT NULL,
+                    squad_players TEXT NOT NULL DEFAULT '',
+                    contact TEXT NOT NULL DEFAULT '',
+                    payment_ref TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Pending',
+                    created_at INTEGER NOT NULL,
+                    UNIQUE(tournament_id, uid)
+                )
+                """
+            )
+            r_cols = {row[1] for row in conn.execute("PRAGMA table_info(tournament_registrations)").fetchall()}
+            if "payment_ref" not in r_cols:
+                conn.execute("ALTER TABLE tournament_registrations ADD COLUMN payment_ref TEXT NOT NULL DEFAULT ''")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS blog_posts (
@@ -298,7 +333,15 @@ class SQLiteStore:
     def list_tournaments(self) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, title, game, schedule, status, prize, register_url, created_at FROM tournaments ORDER BY id DESC"
+                """
+                SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
+                       t.entry_fee, t.qr_code_url, t.max_slots, t.created_at,
+                       COALESCE(SUM(CASE WHEN r.status != 'Rejected' THEN 1 ELSE 0 END), 0) AS reg_count
+                FROM tournaments t
+                LEFT JOIN tournament_registrations r ON r.tournament_id = t.id
+                GROUP BY t.id
+                ORDER BY t.id DESC
+                """
             ).fetchall()
         return [
             {
@@ -309,10 +352,47 @@ class SQLiteStore:
                 "status": r["status"],
                 "prize": r["prize"],
                 "registerUrl": r["register_url"],
+                "entryFee": r["entry_fee"],
+                "qrCodeUrl": r["qr_code_url"],
+                "maxSlots": int(r["max_slots"] or 0),
+                "registrationCount": int(r["reg_count"] or 0),
                 "createdAt": r["created_at"],
             }
             for r in rows
         ]
+
+    def get_tournament(self, tournament_id: str) -> Optional[Dict[str, Any]]:
+        if not tournament_id.isdigit():
+            return None
+        with self._connect() as conn:
+            r = conn.execute(
+                """
+                SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
+                       t.entry_fee, t.qr_code_url, t.max_slots, t.created_at,
+                       COALESCE(SUM(CASE WHEN r.status != 'Rejected' THEN 1 ELSE 0 END), 0) AS reg_count
+                FROM tournaments t
+                LEFT JOIN tournament_registrations r ON r.tournament_id = t.id
+                WHERE t.id = ?
+                GROUP BY t.id
+                """,
+                (int(tournament_id),),
+            ).fetchone()
+        if not r:
+            return None
+        return {
+            "id": str(r["id"]),
+            "title": r["title"],
+            "game": r["game"],
+            "schedule": r["schedule"],
+            "status": r["status"],
+            "prize": r["prize"],
+            "registerUrl": r["register_url"],
+            "entryFee": r["entry_fee"],
+            "qrCodeUrl": r["qr_code_url"],
+            "maxSlots": int(r["max_slots"] or 0),
+            "registrationCount": int(r["reg_count"] or 0),
+            "createdAt": r["created_at"],
+        }
 
     def create_tournament(
         self,
@@ -322,15 +402,19 @@ class SQLiteStore:
         status_label: str = "Upcoming",
         prize: str = "",
         register_url: str = "",
+        max_slots: int = 0,
+        entry_fee: str = "",
+        qr_code_url: str = "",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
+        slots = max(0, int(max_slots or 0))
         with self._connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO tournaments (title, game, schedule, status, prize, register_url, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO tournaments (title, game, schedule, status, prize, register_url, entry_fee, qr_code_url, max_slots, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (title, game, schedule, status_label, prize, register_url, now),
+                (title, game, schedule, status_label, prize, register_url, entry_fee, qr_code_url, slots, now),
             )
             conn.commit()
             tid = cur.lastrowid
@@ -342,6 +426,10 @@ class SQLiteStore:
             "status": status_label,
             "prize": prize,
             "registerUrl": register_url,
+            "entryFee": entry_fee,
+            "qrCodeUrl": qr_code_url,
+            "maxSlots": slots,
+            "registrationCount": 0,
             "createdAt": now,
         }
 
@@ -360,7 +448,166 @@ class SQLiteStore:
         if not tournament_id.isdigit():
             return False
         with self._connect() as conn:
+            conn.execute("DELETE FROM tournament_registrations WHERE tournament_id = ?", (int(tournament_id),))
             cur = conn.execute("DELETE FROM tournaments WHERE id = ?", (int(tournament_id),))
+            conn.commit()
+        return cur.rowcount > 0
+
+    def _row_to_registration(self, r: sqlite3.Row) -> Dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "tournamentId": str(r["tournament_id"]),
+            "tournamentTitle": r["tournament_title"],
+            "game": r["game"],
+            "uid": r["uid"],
+            "userName": r["user_name"],
+            "userEmail": r["user_email"],
+            "teamName": r["team_name"],
+            "captainIgn": r["captain_ign"],
+            "inGameId": r["in_game_id"],
+            "squadPlayers": r["squad_players"],
+            "contact": r["contact"],
+            "paymentRef": r["payment_ref"],
+            "status": r["status"],
+            "createdAt": r["created_at"],
+        }
+
+    def get_user_registration(self, tournament_id: str, uid: str) -> Optional[Dict[str, Any]]:
+        if not tournament_id.isdigit():
+            return None
+        with self._connect() as conn:
+            r = conn.execute(
+                """
+                SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
+                       team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                FROM tournament_registrations
+                WHERE tournament_id = ? AND uid = ?
+                """,
+                (int(tournament_id), uid),
+            ).fetchone()
+        return self._row_to_registration(r) if r else None
+
+    def create_registration(
+        self,
+        tournament_id: str,
+        tournament_title: str,
+        game: str,
+        uid: str,
+        user_name: str,
+        user_email: str,
+        team_name: str,
+        captain_ign: str,
+        in_game_id: str,
+        squad_players: str = "",
+        contact: str = "",
+        payment_ref: str = "",
+    ) -> Dict[str, Any]:
+        now = int(time.time() * 1000)
+        tid = int(tournament_id)
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO tournament_registrations (
+                    tournament_id, tournament_title, game, uid, user_name, user_email,
+                    team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)
+                """,
+                (
+                    tid,
+                    tournament_title,
+                    game,
+                    uid,
+                    user_name,
+                    user_email,
+                    team_name,
+                    captain_ign,
+                    in_game_id,
+                    squad_players,
+                    contact,
+                    payment_ref,
+                    now,
+                ),
+            )
+            conn.commit()
+            rid = cur.lastrowid
+        return {
+            "id": str(rid),
+            "tournamentId": str(tid),
+            "tournamentTitle": tournament_title,
+            "game": game,
+            "uid": uid,
+            "userName": user_name,
+            "userEmail": user_email,
+            "teamName": team_name,
+            "captainIgn": captain_ign,
+            "inGameId": in_game_id,
+            "squadPlayers": squad_players,
+            "contact": contact,
+            "paymentRef": payment_ref,
+            "status": "Pending",
+            "createdAt": now,
+        }
+
+    def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
+                       team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                FROM tournament_registrations
+                WHERE uid = ?
+                ORDER BY id DESC
+                """,
+                (uid,),
+            ).fetchall()
+        return [self._row_to_registration(r) for r in rows]
+
+    def list_registrations(
+        self, tournament_id: Optional[str] = None, limit: int = 200
+    ) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            if tournament_id and tournament_id.isdigit():
+                rows = conn.execute(
+                    """
+                    SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
+                           team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                    FROM tournament_registrations
+                    WHERE tournament_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (int(tournament_id), limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id, tournament_id, tournament_title, game, uid, user_name, user_email,
+                           team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, status, created_at
+                    FROM tournament_registrations
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+        return [self._row_to_registration(r) for r in rows]
+
+    def update_registration_status(self, reg_id: str, status_label: str) -> bool:
+        if not reg_id.isdigit():
+            return False
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE tournament_registrations SET status = ? WHERE id = ?",
+                (status_label, int(reg_id)),
+            )
+            conn.commit()
+        return cur.rowcount > 0
+
+    def delete_registration(self, reg_id: str) -> bool:
+        if not reg_id.isdigit():
+            return False
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM tournament_registrations WHERE id = ?", (int(reg_id),))
             conn.commit()
         return cur.rowcount > 0
 
@@ -473,6 +720,7 @@ class SQLiteStore:
             banned_count = conn.execute("SELECT COUNT(*) FROM members WHERE is_banned = 1").fetchone()[0]
             messages_count = conn.execute("SELECT COUNT(*) FROM chat_messages").fetchone()[0]
             tournaments_count = conn.execute("SELECT COUNT(*) FROM tournaments").fetchone()[0]
+            registrations_count = conn.execute("SELECT COUNT(*) FROM tournament_registrations").fetchone()[0]
             blog_count = conn.execute("SELECT COUNT(*) FROM blog_posts").fetchone()[0]
             team_count = conn.execute("SELECT COUNT(*) FROM team_members").fetchone()[0]
         return {
@@ -480,6 +728,7 @@ class SQLiteStore:
             "bannedCount": banned_count,
             "messagesCount": messages_count,
             "tournamentsCount": tournaments_count,
+            "registrationsCount": registrations_count,
             "blogCount": blog_count,
             "teamCount": team_count,
         }

@@ -87,9 +87,25 @@ class TournamentCreateRequest(BaseModel):
     status: str = "Upcoming"
     prize: str = ""
     registerUrl: str = ""
+    entryFee: str = ""
+    qrCodeUrl: str = ""
+    maxSlots: int = 0
 
 
 class TournamentStatusRequest(BaseModel):
+    status: str
+
+
+class TournamentRegisterRequest(BaseModel):
+    teamName: str
+    captainIgn: str
+    inGameId: str
+    squadPlayers: str = ""
+    contact: str = ""
+    paymentRef: str = ""
+
+
+class RegistrationStatusRequest(BaseModel):
     status: str
 
 
@@ -260,6 +276,78 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         await manager.broadcast({"type": "message", "message": msg})
         return {"message": msg}
 
+    @app.get("/api/tournaments/my-registrations")
+    async def my_tournament_registrations(request: Request) -> dict:
+        store = get_store()
+        user = get_current_user(request, cfg)
+        if not user:
+            return {"registrations": []}
+        return {"registrations": store.list_user_registrations(user["uid"])}
+
+    @app.post("/api/tournaments/{tournament_id}/register", status_code=status.HTTP_201_CREATED)
+    async def register_tournament(
+        tournament_id: str, body: TournamentRegisterRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        user = get_current_user(request, cfg)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sign in with Google to register for tournaments.",
+            )
+        if store.is_member_banned(user["uid"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is banned from tournament participation.",
+            )
+        tournament = store.get_tournament(tournament_id)
+        if not tournament:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        if (tournament.get("status") or "").strip().lower() != "open":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Registration is closed (current status: {tournament.get('status', 'Upcoming')}).",
+            )
+        if store.get_user_registration(tournament_id, user["uid"]):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You have already registered for this tournament.",
+            )
+        max_slots = int(tournament.get("maxSlots") or 0)
+        if max_slots > 0 and int(tournament.get("registrationCount") or 0) >= max_slots:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This tournament is full. All slots have been claimed.",
+            )
+
+        team_name = body.teamName.strip()[:60]
+        captain_ign = body.captainIgn.strip()[:50]
+        in_game_id = body.inGameId.strip()[:50]
+        squad_players = body.squadPlayers.strip()[:240]
+        contact = body.contact.strip()[:80]
+        payment_ref = body.paymentRef.strip()[:80]
+        if not team_name or not captain_ign or not in_game_id or not contact:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Team name, captain IGN, in-game ID, and WhatsApp number are required.",
+            )
+
+        reg = store.create_registration(
+            tournament_id=tournament["id"],
+            tournament_title=tournament["title"],
+            game=tournament["game"],
+            uid=user["uid"],
+            user_name=user["name"],
+            user_email=user.get("email", ""),
+            team_name=team_name,
+            captain_ign=captain_ign,
+            in_game_id=in_game_id,
+            squad_players=squad_players,
+            contact=contact,
+            payment_ref=payment_ref,
+        )
+        return {"registration": reg}
+
     # --- Admin APIs ---
 
     @app.get("/api/admin/overview")
@@ -271,6 +359,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             "stats": store.get_stats(),
             "settings": store.get_site_settings(),
             "tournaments": store.list_tournaments(),
+            "registrations": store.list_registrations(limit=250),
             "blog": store.list_blog_posts(),
             "team": store.list_team_members(),
             "members": store.list_members(),
@@ -304,8 +393,35 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             status_label=body.status.strip()[:24] or "Upcoming",
             prize=body.prize.strip()[:40],
             register_url=body.registerUrl.strip()[:200],
+            max_slots=max(0, min(body.maxSlots, 500)),
+            entry_fee=body.entryFee.strip()[:40],
+            qr_code_url=body.qrCodeUrl.strip()[:300],
         )
         return {"tournament": item}
+
+    @app.patch("/api/admin/registrations/{reg_id}")
+    async def admin_patch_registration(
+        reg_id: str, body: RegistrationStatusRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        status_clean = body.status.strip()
+        if status_clean not in ("Pending", "Approved", "Rejected"):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Status must be Pending, Approved, or Rejected.",
+            )
+        if not store.update_registration_status(reg_id, status_clean):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        return {"updated": True, "status": status_clean}
+
+    @app.delete("/api/admin/registrations/{reg_id}")
+    async def admin_delete_registration(reg_id: str, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        if not store.delete_registration(reg_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        return {"deleted": True}
 
     @app.patch("/api/admin/tournaments/{tournament_id}")
     async def admin_patch_tournament(tournament_id: str, body: TournamentStatusRequest, request: Request) -> dict:

@@ -37,9 +37,16 @@ def test_store_interfaces_match() -> None:
         "get_site_settings",
         "update_site_settings",
         "list_tournaments",
+        "get_tournament",
         "create_tournament",
         "update_tournament_status",
         "delete_tournament",
+        "get_user_registration",
+        "create_registration",
+        "list_user_registrations",
+        "list_registrations",
+        "update_registration_status",
+        "delete_registration",
         "list_blog_posts",
         "create_blog_post",
         "delete_blog_post",
@@ -212,3 +219,84 @@ async def test_cors_allows_uec_pages(tmp_path: Path) -> None:
         preview = await client.get("/api/health", headers={"Origin": "https://abc123.uec.pages.dev"})
         assert preview.status_code == 200
         assert preview.headers.get("access-control-allow-origin") == "https://abc123.uec.pages.dev"
+
+
+@pytest.mark.asyncio
+async def test_tournament_registration_flow(tmp_path: Path, monkeypatch) -> None:
+    fake_users = {
+        "p1": {"uid": "uid_p1", "name": "Alpha", "email": "alpha@uec.gg", "photoURL": "", "isAdmin": False},
+        "p2": {"uid": "uid_p2", "name": "Bravo", "email": "bravo@uec.gg", "photoURL": "", "isAdmin": False},
+        "adm": {"uid": "uid_adm", "name": "Admin", "email": "admin@uec.gg", "photoURL": "", "isAdmin": True},
+    }
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", lambda tok, cfg: dict(fake_users[tok]))
+
+    app = main_module.create_app(_make_settings(tmp_path))
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as c1, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as c2:
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+        assert (await c1.post("/api/auth/firebase", json={"id_token": "p1"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={
+                "title": "UEC Scrims",
+                "game": "BGMI",
+                "schedule": "Sun 7 PM IST",
+                "entryFee": "₹50 / Squad",
+                "qrCodeUrl": "img/qr.png",
+                "status": "Upcoming",
+                "maxSlots": 1,
+            },
+        )
+        assert t_res.status_code == 201
+        tid = t_res.json()["tournament"]["id"]
+        assert t_res.json()["tournament"]["entryFee"] == "₹50 / Squad"
+        assert t_res.json()["tournament"]["qrCodeUrl"] == "img/qr.png"
+
+        reg_payload = {
+            "teamName": "Team Alpha",
+            "captainIgn": "AlphaIGL",
+            "inGameId": "555111222",
+            "squadPlayers": "P2, P3, P4",
+            "contact": "9876543210",
+            "paymentRef": "UTR123456789",
+        }
+        assert (await c2.post(f"/api/tournaments/{tid}/register", json=reg_payload)).status_code == 401
+        assert (await c1.post(f"/api/tournaments/{tid}/register", json=reg_payload)).status_code == 400
+
+        assert (await adm.patch(f"/api/admin/tournaments/{tid}", json={"status": "Open"})).status_code == 200
+        created = await c1.post(f"/api/tournaments/{tid}/register", json=reg_payload)
+        assert created.status_code == 201
+        reg_id = created.json()["registration"]["id"]
+        assert created.json()["registration"]["status"] == "Pending"
+        assert created.json()["registration"]["paymentRef"] == "UTR123456789"
+
+        # Duplicate registration rejected
+        assert (await c1.post(f"/api/tournaments/{tid}/register", json=reg_payload)).status_code == 409
+
+        # Slot limit enforced
+        assert (await c2.post("/api/auth/firebase", json={"id_token": "p2"})).status_code == 200
+        assert (await c2.post(f"/api/tournaments/{tid}/register", json={**reg_payload, "teamName": "Team Bravo"})).status_code == 409
+
+        # Rejecting Team Alpha frees the 1 slot
+        assert (await adm.patch(f"/api/admin/registrations/{reg_id}", json={"status": "Rejected"})).status_code == 200
+        created2 = await c2.post(f"/api/tournaments/{tid}/register", json={**reg_payload, "teamName": "Team Bravo"})
+        assert created2.status_code == 201
+        reg2_id = created2.json()["registration"]["id"]
+
+        assert (await adm.patch(f"/api/admin/registrations/{reg2_id}", json={"status": "Approved"})).status_code == 200
+        my_regs = await c2.get("/api/tournaments/my-registrations")
+        assert my_regs.status_code == 200
+        assert my_regs.json()["registrations"][0]["status"] == "Approved"
+
+        ov = (await adm.get("/api/admin/overview")).json()
+        assert ov["stats"]["registrationsCount"] == 2
+        assert ov["tournaments"][0]["registrationCount"] == 1
+
+        # Deleting tournament cascades registrations
+        assert (await adm.delete(f"/api/admin/tournaments/{tid}")).status_code == 200
+        ov_after = (await adm.get("/api/admin/overview")).json()
+        assert ov_after["stats"]["registrationsCount"] == 0

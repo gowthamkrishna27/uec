@@ -156,7 +156,19 @@ class FirestoreStore:
             self.client.collection("site_settings").document("public").set(clean, merge=True)
         return self.get_site_settings()
 
+    def _registration_counts_by_tournament(self) -> Dict[str, int]:
+        counts: Dict[str, int] = {}
+        for doc in self.client.collection("tournament_registrations").stream():
+            d = doc.to_dict() or {}
+            if d.get("status", "Pending") == "Rejected":
+                continue
+            tid = str(d.get("tournamentId", ""))
+            if tid:
+                counts[tid] = counts.get(tid, 0) + 1
+        return counts
+
     def list_tournaments(self) -> List[Dict[str, Any]]:
+        counts = self._registration_counts_by_tournament()
         docs = (
             self.client.collection("tournaments")
             .order_by("createdAt", direction=firestore.Query.DESCENDING)
@@ -174,10 +186,40 @@ class FirestoreStore:
                     "status": d.get("status", "Upcoming"),
                     "prize": d.get("prize", ""),
                     "registerUrl": d.get("registerUrl", ""),
+                    "entryFee": d.get("entryFee", ""),
+                    "qrCodeUrl": d.get("qrCodeUrl", ""),
+                    "maxSlots": int(d.get("maxSlots", 0) or 0),
+                    "registrationCount": counts.get(doc.id, 0),
                     "createdAt": d.get("createdAt", 0),
                 }
             )
         return items
+
+    def get_tournament(self, tournament_id: str) -> Optional[Dict[str, Any]]:
+        snap = self.client.collection("tournaments").document(tournament_id).get()
+        if not snap.exists:
+            return None
+        d = snap.to_dict() or {}
+        reg_docs = (
+            self.client.collection("tournament_registrations")
+            .where("tournamentId", "==", tournament_id)
+            .stream()
+        )
+        reg_count = sum(1 for r in reg_docs if (r.to_dict() or {}).get("status", "Pending") != "Rejected")
+        return {
+            "id": snap.id,
+            "title": d.get("title", ""),
+            "game": d.get("game", ""),
+            "schedule": d.get("schedule", ""),
+            "status": d.get("status", "Upcoming"),
+            "prize": d.get("prize", ""),
+            "registerUrl": d.get("registerUrl", ""),
+            "entryFee": d.get("entryFee", ""),
+            "qrCodeUrl": d.get("qrCodeUrl", ""),
+            "maxSlots": int(d.get("maxSlots", 0) or 0),
+            "registrationCount": reg_count,
+            "createdAt": d.get("createdAt", 0),
+        }
 
     def create_tournament(
         self,
@@ -187,8 +229,12 @@ class FirestoreStore:
         status_label: str = "Upcoming",
         prize: str = "",
         register_url: str = "",
+        max_slots: int = 0,
+        entry_fee: str = "",
+        qr_code_url: str = "",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
+        slots = max(0, int(max_slots or 0))
         payload = {
             "title": title,
             "game": game,
@@ -196,10 +242,13 @@ class FirestoreStore:
             "status": status_label,
             "prize": prize,
             "registerUrl": register_url,
+            "entryFee": entry_fee,
+            "qrCodeUrl": qr_code_url,
+            "maxSlots": slots,
             "createdAt": now,
         }
         _, doc_ref = self.client.collection("tournaments").add(payload)
-        return {"id": doc_ref.id, **payload}
+        return {"id": doc_ref.id, **payload, "registrationCount": 0}
 
     def update_tournament_status(self, tournament_id: str, status_label: str) -> bool:
         ref = self.client.collection("tournaments").document(tournament_id)
@@ -210,6 +259,115 @@ class FirestoreStore:
 
     def delete_tournament(self, tournament_id: str) -> bool:
         ref = self.client.collection("tournaments").document(tournament_id)
+        if not ref.get().exists:
+            return False
+        reg_docs = (
+            self.client.collection("tournament_registrations")
+            .where("tournamentId", "==", tournament_id)
+            .stream()
+        )
+        for reg_doc in reg_docs:
+            reg_doc.reference.delete()
+        ref.delete()
+        return True
+
+    def _serialize_registration(self, doc_id: str, d: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "id": doc_id,
+            "tournamentId": d.get("tournamentId", ""),
+            "tournamentTitle": d.get("tournamentTitle", ""),
+            "game": d.get("game", ""),
+            "uid": d.get("uid", ""),
+            "userName": d.get("userName", ""),
+            "userEmail": d.get("userEmail", ""),
+            "teamName": d.get("teamName", ""),
+            "captainIgn": d.get("captainIgn", ""),
+            "inGameId": d.get("inGameId", ""),
+            "squadPlayers": d.get("squadPlayers", ""),
+            "contact": d.get("contact", ""),
+            "paymentRef": d.get("paymentRef", ""),
+            "status": d.get("status", "Pending"),
+            "createdAt": d.get("createdAt", 0),
+        }
+
+    def get_user_registration(self, tournament_id: str, uid: str) -> Optional[Dict[str, Any]]:
+        doc_id = f"{tournament_id}_{uid}"
+        snap = self.client.collection("tournament_registrations").document(doc_id).get()
+        if not snap.exists:
+            return None
+        return self._serialize_registration(snap.id, snap.to_dict() or {})
+
+    def create_registration(
+        self,
+        tournament_id: str,
+        tournament_title: str,
+        game: str,
+        uid: str,
+        user_name: str,
+        user_email: str,
+        team_name: str,
+        captain_ign: str,
+        in_game_id: str,
+        squad_players: str = "",
+        contact: str = "",
+        payment_ref: str = "",
+    ) -> Dict[str, Any]:
+        now = int(time.time() * 1000)
+        doc_id = f"{tournament_id}_{uid}"
+        payload = {
+            "tournamentId": str(tournament_id),
+            "tournamentTitle": tournament_title,
+            "game": game,
+            "uid": uid,
+            "userName": user_name,
+            "userEmail": user_email,
+            "teamName": team_name,
+            "captainIgn": captain_ign,
+            "inGameId": in_game_id,
+            "squadPlayers": squad_players,
+            "contact": contact,
+            "paymentRef": payment_ref,
+            "status": "Pending",
+            "createdAt": now,
+        }
+        self.client.collection("tournament_registrations").document(doc_id).set(payload)
+        return {"id": doc_id, **payload}
+
+    def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
+        docs = self.client.collection("tournament_registrations").where("uid", "==", uid).stream()
+        items = [self._serialize_registration(doc.id, doc.to_dict() or {}) for doc in docs]
+        items.sort(key=lambda x: x.get("createdAt", 0), reverse=True)
+        return items
+
+    def list_registrations(
+        self, tournament_id: Optional[str] = None, limit: int = 200
+    ) -> List[Dict[str, Any]]:
+        if tournament_id:
+            docs = (
+                self.client.collection("tournament_registrations")
+                .where("tournamentId", "==", tournament_id)
+                .stream()
+            )
+            items = [self._serialize_registration(doc.id, doc.to_dict() or {}) for doc in docs]
+            items.sort(key=lambda x: x.get("createdAt", 0), reverse=True)
+            return items[:limit]
+        docs = (
+            self.client.collection("tournament_registrations")
+            .order_by("createdAt", direction=firestore.Query.DESCENDING)
+            .limit(limit)
+            .stream()
+        )
+        return [self._serialize_registration(doc.id, doc.to_dict() or {}) for doc in docs]
+
+    def update_registration_status(self, reg_id: str, status_label: str) -> bool:
+        ref = self.client.collection("tournament_registrations").document(reg_id)
+        if not ref.get().exists:
+            return False
+        ref.update({"status": status_label})
+        return True
+
+    def delete_registration(self, reg_id: str) -> bool:
+        ref = self.client.collection("tournament_registrations").document(reg_id)
         if not ref.get().exists:
             return False
         ref.delete()
@@ -311,6 +469,7 @@ class FirestoreStore:
         banned_count = sum(1 for m in members if m.get("isBanned"))
         messages_count = len(list(self.client.collection("chat_messages").select([]).stream()))
         tournaments_count = len(list(self.client.collection("tournaments").select([]).stream()))
+        registrations_count = len(list(self.client.collection("tournament_registrations").select([]).stream()))
         blog_count = len(list(self.client.collection("blog_posts").select([]).stream()))
         team_count = len(list(self.client.collection("team_members").select([]).stream()))
         return {
@@ -318,6 +477,7 @@ class FirestoreStore:
             "bannedCount": banned_count,
             "messagesCount": messages_count,
             "tournamentsCount": tournaments_count,
+            "registrationsCount": registrations_count,
             "blogCount": blog_count,
             "teamCount": team_count,
         }

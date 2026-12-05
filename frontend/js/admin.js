@@ -200,7 +200,11 @@ $(document).ready(function () {
             items.forEach(function (t) {
                 var $row = $('<div>').addClass('uec-admin-row');
                 var $info = $('<div>').addClass('uec-admin-row-info');
-                var meta = [t.game, t.schedule, t.prize].filter(Boolean).join(' · ');
+                var slotsMeta = Number(t.maxSlots || 0) > 0
+                    ? (Number(t.registrationCount || 0) + ' / ' + t.maxSlots + ' squads')
+                    : (Number(t.registrationCount || 0) + ' squads');
+                var feeMeta = t.entryFee ? ('Entry: ' + t.entryFee) : 'Free Entry';
+                var meta = [t.game, t.schedule, feeMeta, t.prize, slotsMeta].filter(Boolean).join(' · ');
                 var $titleLine = $('<div>').addClass('d-flex align-items-center flex-wrap').css('gap', '8px');
                 $titleLine.append(
                     $('<strong>').text(t.title),
@@ -209,6 +213,15 @@ $(document).ready(function () {
                 $info.append($titleLine, $('<span>').text(meta || 'No schedule set'));
 
                 var $actions = $('<div>').addClass('uec-admin-row-actions');
+                var $viewSquads = $('<button>')
+                    .attr('type', 'button')
+                    .addClass('uec-admin-btn')
+                    .text('Squads (' + Number(t.registrationCount || 0) + ')')
+                    .on('click', function () {
+                        $('#uecRegFilterTournament').val(String(t.id));
+                        renderRegistrations();
+                        switchTab('registrations');
+                    });
                 var $select = $('<select>').addClass('uec-admin-select');
                 ['Upcoming', 'Open', 'Live', 'Completed'].forEach(function (st) {
                     $select.append($('<option>').val(st).text(st).prop('selected', t.status === st));
@@ -231,6 +244,138 @@ $(document).ready(function () {
                         window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(t.id), { method: 'DELETE' })
                             .then(function () {
                                 notify('Tournament removed.');
+                                loadOverview();
+                            });
+                    });
+
+                $actions.append($viewSquads, $select, $del);
+                $row.append($info, $actions);
+                $list.append($row);
+            });
+        }
+
+        function regStatusPillClass(st) {
+            var s = (st || 'Pending').toLowerCase();
+            if (s === 'approved') {
+                return 'is-open';
+            }
+            if (s === 'rejected') {
+                return 'is-completed';
+            }
+            return 'is-live';
+        }
+
+        function getFilteredRegistrations() {
+            var all = (cachedOverview && cachedOverview.registrations) ? cachedOverview.registrations : [];
+            var tFilter = $('#uecRegFilterTournament').val() || '';
+            var sFilter = $('#uecRegFilterStatus').val() || '';
+            var q = $.trim($('#uecRegSearch').val() || '').toLowerCase();
+
+            return all.filter(function (r) {
+                if (tFilter && String(r.tournamentId) !== String(tFilter)) {
+                    return false;
+                }
+                if (sFilter && (r.status || 'Pending') !== sFilter) {
+                    return false;
+                }
+                if (q) {
+                    var hay = [
+                        r.teamName,
+                        r.captainIgn,
+                        r.inGameId,
+                        r.contact,
+                        r.squadPlayers,
+                        r.userEmail,
+                        r.tournamentTitle
+                    ].join(' ').toLowerCase();
+                    if (hay.indexOf(q) === -1) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        }
+
+        function syncRegistrationTournamentOptions(tournaments) {
+            var $sel = $('#uecRegFilterTournament');
+            if (!$sel.length) {
+                return;
+            }
+            var prev = $sel.val() || '';
+            $sel.empty().append($('<option>').val('').text('All Tournaments'));
+            (tournaments || []).forEach(function (t) {
+                $sel.append(
+                    $('<option>')
+                        .val(String(t.id))
+                        .text(t.title + ' (' + Number(t.registrationCount || 0) + ')')
+                );
+            });
+            if (prev) {
+                $sel.val(prev);
+            }
+        }
+
+        function renderRegistrations() {
+            var $list = $('#uecAdminRegistrationsList').empty();
+            var filtered = getFilteredRegistrations();
+            if (!filtered.length) {
+                $list.append($('<div>').addClass('uec-admin-empty').text('No tournament registrations match the current filter.'));
+                return;
+            }
+            filtered.forEach(function (reg) {
+                var $row = $('<div>').addClass('uec-admin-row');
+                var $info = $('<div>').addClass('uec-admin-row-info');
+                var $head = $('<div>').addClass('d-flex align-items-center flex-wrap').css('gap', '8px');
+                $head.append(
+                    $('<strong>').text(reg.teamName || 'Unnamed Squad'),
+                    $('<span>').addClass('uec-status-pill ' + regStatusPillClass(reg.status)).text(reg.status || 'Pending')
+                );
+                var line1 = [
+                    reg.tournamentTitle + (reg.game ? ' (' + reg.game + ')' : ''),
+                    'Captain: ' + (reg.captainIgn || '—'),
+                    'UID: ' + (reg.inGameId || '—')
+                ].join(' · ');
+                var line2Parts = [];
+                if (reg.contact) {
+                    line2Parts.push('WhatsApp: ' + reg.contact);
+                }
+                if (reg.paymentRef) {
+                    line2Parts.push('Payment Ref: ' + reg.paymentRef);
+                }
+                if (reg.squadPlayers) {
+                    line2Parts.push('Roster: ' + reg.squadPlayers);
+                }
+                if (reg.userEmail) {
+                    line2Parts.push(reg.userEmail);
+                }
+                $info.append($head, $('<span>').text(line1));
+                if (line2Parts.length) {
+                    $info.append($('<span>').css('opacity', 0.8).text(line2Parts.join(' · ')));
+                }
+
+                var $actions = $('<div>').addClass('uec-admin-row-actions');
+                var $select = $('<select>').addClass('uec-admin-select');
+                ['Pending', 'Approved', 'Rejected'].forEach(function (st) {
+                    $select.append($('<option>').val(st).text(st).prop('selected', (reg.status || 'Pending') === st));
+                });
+                $select.on('change', function () {
+                    window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), {
+                        method: 'PATCH',
+                        body: JSON.stringify({ status: $select.val() })
+                    }).then(function () {
+                        notify('Registration updated to ' + $select.val() + '.');
+                        loadOverview();
+                    });
+                });
+
+                var $del = $('<button>')
+                    .attr('type', 'button')
+                    .addClass('uec-admin-btn uec-admin-btn-danger')
+                    .text('Delete')
+                    .on('click', function () {
+                        window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), { method: 'DELETE' })
+                            .then(function () {
+                                notify('Registration deleted.');
                                 loadOverview();
                             });
                     });
@@ -436,6 +581,7 @@ $(document).ready(function () {
                     animateCounter($('#uecStatBanned'), stats.bannedCount || 0);
 
                     $('#uecNavCountTournaments').text(stats.tournamentsCount || 0);
+                    $('#uecNavCountRegistrations').text(stats.registrationsCount || 0);
                     $('#uecNavCountBlog').text(stats.blogCount || 0);
                     $('#uecNavCountTeam').text(stats.teamCount || 0);
                     $('#uecNavCountChat').text(stats.messagesCount || 0);
@@ -444,6 +590,8 @@ $(document).ready(function () {
 
                     populateSettingsForm(data.settings);
                     renderTournaments(data.tournaments);
+                    syncRegistrationTournamentOptions(data.tournaments);
+                    renderRegistrations();
                     renderBlogPosts(data.blog);
                     renderTeam(data.team);
                     renderMembers(data.members, user.uid);
@@ -591,6 +739,46 @@ $(document).ready(function () {
             });
         });
 
+        $('#uecRegFilterTournament, #uecRegFilterStatus').on('change', renderRegistrations);
+        $('#uecRegSearch').on('input', renderRegistrations);
+
+        $('#uecExportRegistrationsBtn').on('click', function () {
+            var rows = getFilteredRegistrations();
+            if (!rows.length) {
+                notify('No registrations to export.');
+                return;
+            }
+            function csvCell(val) {
+                return '"' + String(val || '').replace(/"/g, '""') + '"';
+            }
+            var lines = [
+                ['Tournament', 'Game', 'Team Name', 'Captain IGN', 'In-Game UID', 'WhatsApp', 'Payment Ref', 'Squad Roster', 'Account Email', 'Status'].map(csvCell).join(',')
+            ];
+            rows.forEach(function (r) {
+                lines.push([
+                    r.tournamentTitle,
+                    r.game,
+                    r.teamName,
+                    r.captainIgn,
+                    r.inGameId,
+                    r.contact,
+                    r.paymentRef,
+                    r.squadPlayers,
+                    r.userEmail,
+                    r.status
+                ].map(csvCell).join(','));
+            });
+            var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'uec-registrations.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+
         $('#uecTournamentForm').on('submit', function (e) {
             e.preventDefault();
             var payload = {
@@ -598,7 +786,10 @@ $(document).ready(function () {
                 game: $('#tGame').val(),
                 status: $('#tStatus').val(),
                 schedule: $.trim($('#tSchedule').val()),
+                entryFee: $.trim($('#tEntryFee').val()),
                 prize: $.trim($('#tPrize').val()),
+                maxSlots: Math.max(0, parseInt($('#tMaxSlots').val(), 10) || 0),
+                qrCodeUrl: $.trim($('#tQrCodeUrl').val()),
                 registerUrl: $.trim($('#tRegisterUrl').val())
             };
             window.UECAuth.apiFetch('/api/admin/tournaments', {
