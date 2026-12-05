@@ -322,6 +322,9 @@
             if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {
                 return;
             }
+            if (window.console && typeof window.console.error === 'function') {
+                window.console.error('[UECAuth] Sign-In error:', err);
+            }
             showToast(err.message || 'Google Sign-In failed.');
         });
     }

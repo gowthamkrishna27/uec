@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import time
 from typing import Any, Dict, Optional
 
@@ -11,6 +12,8 @@ from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials
 
 from .config import Settings
+
+logger = logging.getLogger("uec.auth")
 
 
 def _b64_encode(raw: bytes) -> str:
@@ -128,11 +131,12 @@ def verify_firebase_id_token(id_token: str, cfg: Settings) -> Dict[str, Any]:
 
     fb_app = get_firebase_app(cfg)
     try:
-        decoded = firebase_auth.verify_id_token(id_token, app=fb_app)
+        decoded = firebase_auth.verify_id_token(id_token, app=fb_app, clock_skew_seconds=60)
     except Exception as exc:
+        logger.warning("Firebase ID token verification failed (%s): %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired Firebase ID token.",
+            detail=f"Invalid or expired Firebase ID token ({type(exc).__name__}: {exc}).",
         ) from exc
 
     email = str(decoded.get("email") or "").strip().lower()
