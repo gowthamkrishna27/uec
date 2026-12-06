@@ -154,7 +154,7 @@
         }
         window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(tournamentId) + '/razorpay-hold', {
             method: 'DELETE'
-        }).catch(function () {});
+        }).catch(function () { });
     }
 
     function startRazorpayCheckout(t, payload, $btn, idleLabel) {
@@ -247,6 +247,13 @@
             '        <h3 id="uecRegModalTitle">Tournament Registration</h3>' +
             '        <div class="uec-reg-head-meta" id="uecRegModalMeta"></div>' +
             '      </div>' +
+            '      <button type="button" id="uecTicketPdfBtn" class="uec-ticket-pdf-btn" title="Download PDF" aria-label="Download ticket as PDF">' +
+            '        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '          <path d="M12 4v11"></path>' +
+            '          <path d="M7.5 10.5 12 15l4.5-4.5"></path>' +
+            '          <path d="M5 19h14"></path>' +
+            '        </svg>' +
+            '      </button>' +
             '      <button type="button" class="uec-reg-modal-close" aria-label="Close registration modal">&times;</button>' +
             '    </div>' +
             '    <div class="uec-reg-modal-body">' +
@@ -457,7 +464,10 @@
         var user = window.UECAuth && typeof window.UECAuth.getUser === 'function' ? window.UECAuth.getUser() : null;
         var existing = myRegistrationsByTournament[String(t.id)] || null;
 
-        $('.uec-reg-modal').toggleClass('is-compact', !user || Boolean(existing) || !showQrSide);
+        var isTicket = Boolean(user && existing);
+        $('.uec-reg-modal')
+            .toggleClass('is-ticket', isTicket)
+            .toggleClass('is-compact', !isTicket && (!user || !showQrSide));
 
         if (useRazorpay) {
             $('#uecRegPaymentRef').hide().val('');
@@ -499,24 +509,441 @@
         }
 
         if (existing) {
-            var payId = existing.razorpayPaymentId || existing.paymentRef || '';
-            var $grid = $('<div>').addClass('uec-reg-summary-grid');
-            $grid.append(
-                $('<div>').append($('<small>').text('Team'), $('<strong>').text(existing.teamName)),
-                $('<div>').append($('<small>').text('Status'), $('<span>').addClass('uec-reg-status-pill ' + regStatusClass(existing.status)).text(existing.status || 'Pending')),
-                $('<div>').append($('<small>').text('Captain IGN'), $('<strong>').text(existing.captainIgn + (existing.inGameId ? ' · ' + existing.inGameId : ''))),
-                $('<div>').append($('<small>').text('WhatsApp'), $('<strong>').text(existing.contact || '—'))
-            );
-            if (payId) {
-                $grid.append($('<div>').append($('<small>').text('Payment ID'), $('<strong>').text(payId)));
+            var payId = existing.razorpayPaymentId || existing.paymentRef || existing.id || 'UEC-PASS';
+            var ticketSeed = String(payId + '|' + (existing.teamName || '') + '|' + (t.id || ''));
+            var hash = 2166136261;
+            for (var hi = 0; hi < ticketSeed.length; hi++) {
+                hash ^= ticketSeed.charCodeAt(hi);
+                hash = Math.imul(hash, 16777619);
             }
-            if (existing.squadPlayers) {
-                $grid.append($('<div>').append($('<small>').text('Teammates'), $('<strong>').text(existing.squadPlayers)));
+            var serialNum = String((hash >>> 0) % 1000000);
+            while (serialNum.length < 6) {
+                serialNum = '0' + serialNum;
             }
-            var $actions = $('<div>').addClass('uec-reg-actions').append(
-                $('<button>').attr('type', 'button').addClass('uec-reg-btn-secondary').text('Done').on('click', closeRegistrationModal)
+            var gameShort = (t.game || 'UEC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4) || 'UEC';
+            var serialCode = 'UEC-' + gameShort + '-' + serialNum;
+
+            var barSpecs = [];
+            var barsSvg = '<svg class="uec-ticket-barcode" viewBox="0 0 260 34" preserveAspectRatio="none" aria-hidden="true">';
+            var bx = 2;
+            var seedBits = (hash >>> 0);
+            while (bx < 254) {
+                seedBits = (Math.imul(seedBits ^ (bx + 17), 1664525) + 1013904223) >>> 0;
+                var bw = (seedBits % 4) + 1;
+                var gap = ((seedBits >> 3) % 3) + 2;
+                if (bx + bw > 258) {
+                    bw = 258 - bx;
+                }
+                if (bw > 0) {
+                    barSpecs.push([bx, bw]);
+                    barsSvg += '<rect x="' + bx + '" y="0" width="' + bw + '" height="34" fill="#fdfdfd"></rect>';
+                }
+                bx += bw + gap;
+            }
+            barsSvg += '</svg>';
+
+            function makePassCell(label, value, isFull) {
+                return $('<div>').addClass('uec-min-cell' + (isFull ? ' is-full' : '')).append(
+                    $('<span>').addClass('uec-min-lbl').text(label),
+                    $('<strong>').addClass('uec-min-val').text(value)
+                );
+            }
+
+            var statusText = existing.status || 'Pending';
+            var isFreeFire = /free\s*fire|ff/i.test(t.game || '');
+            var gamePhotoSrc = isFreeFire ? 'galleryimges/free%20fire/ff.jpg' : 'galleryimges/bgmi/bgmi3.jpg';
+
+            var subParts = [];
+            if (t.schedule) {
+                subParts.push(t.schedule);
+            }
+            if (t.prize) {
+                subParts.push('Prize ' + t.prize);
+            }
+            subParts.push('Entry ' + (t.entryFee || 'Free'));
+            subParts.push(statusText);
+
+            var $topHalf = $('<div>').addClass('uec-min-top').append(
+                $('<div>').addClass('uec-min-head').append(
+                    $('<div>').addClass('uec-min-brand').append(
+                        $('<img>').addClass('uec-min-logo').attr({ src: 'img/uec-icon.png', alt: 'UEC' }),
+                        $('<span>').text('UNITE ESPORTS')
+                    ),
+                    $('<span>').addClass('uec-min-head-id').text('#UEC-' + serialNum)
+                ),
+                $('<div>').addClass('uec-min-photo-wrap').append(
+                    $('<img>').addClass('uec-min-photo').attr({ src: gamePhotoSrc, alt: t.game || 'Game artwork' })
+                ),
+                $('<div>').addClass('uec-min-hero').append(
+                    $('<div>').addClass('uec-min-kicker').text((t.game || 'UEC').toUpperCase() + ' · OFFICIAL PASS'),
+                    $('<h4>').addClass('uec-min-title').text(t.title || 'Tournament'),
+                    $('<div>').addClass('uec-min-sub').text(subParts.join(' · '))
+                ),
+                $('<div>').addClass('uec-min-grid').append(
+                    makePassCell('Team', existing.teamName || '—'),
+                    makePassCell('Captain IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')),
+                    makePassCell('WhatsApp', existing.contact || '—'),
+                    makePassCell('Payment ID', payId),
+                    existing.squadPlayers ? makePassCell('Teammates', existing.squadPlayers, true) : null
+                )
             );
-            $('#uecRegExistingView').append($grid, $actions).show();
+
+            var $stub = $('<div>').addClass('uec-min-stub').append(
+                $('<div>').addClass('uec-min-stub-top').append(
+                    $('<span>').addClass('uec-min-badge').text('E-TICKET'),
+                    $('<span>').addClass('uec-min-url').text('www.uec.pages.dev')
+                ),
+                $('<div>').addClass('uec-min-barcode-wrap').html(barsSvg),
+                $('<div>').addClass('uec-min-serial').text(serialCode)
+            );
+
+            var $ticketCard = $('<div>').addClass('uec-eticket').append(
+                $topHalf,
+                $('<div>').addClass('uec-ticket-divider'),
+                $stub
+            );
+
+            function downloadTicketPdf() {
+                var $btn = $('#uecTicketPdfBtn');
+                $btn.prop('disabled', true);
+
+                function loadImgSafe(src) {
+                    return new Promise(function (resolve) {
+                        var img = new Image();
+                        img.onload = function () { resolve(img); };
+                        img.onerror = function () { resolve(null); };
+                        img.src = src;
+                    });
+                }
+
+                Promise.all([
+                    loadImgSafe('img/uec-icon.png'),
+                    loadImgSafe(gamePhotoSrc)
+                ]).then(function (imgs) {
+                    var logoImg = imgs[0];
+                    var photoImg = imgs[1];
+                    var scale = 3;
+                    var pad = 20;
+                    var cardW = 380;
+                    var innerX = pad + 22;
+                    var innerW = cardW - 44;
+
+                    var gridItems = [
+                        ['TEAM', existing.teamName || '—'],
+                        ['CAPTAIN IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')],
+                        ['WHATSAPP', existing.contact || '—'],
+                        ['PAYMENT ID', payId]
+                    ];
+                    if (existing.squadPlayers) {
+                        gridItems.push(['TEAMMATES', existing.squadPlayers]);
+                    }
+
+                    var measureCanvas = document.createElement('canvas');
+                    var mctx = measureCanvas.getContext('2d');
+                    function wrapLines(ctx, text, font, maxW) {
+                        ctx.font = font;
+                        var words = String(text || '').split(/\s+/);
+                        var lines = [];
+                        var line = '';
+                        for (var wi = 0; wi < words.length; wi++) {
+                            var test = line ? (line + ' ' + words[wi]) : words[wi];
+                            if (ctx.measureText(test).width > maxW && line) {
+                                lines.push(line);
+                                line = words[wi];
+                            } else {
+                                line = test;
+                            }
+                        }
+                        if (line) {
+                            lines.push(line);
+                        }
+                        return lines.length ? lines : [''];
+                    }
+
+                    var titleLines = wrapLines(mctx, t.title || 'Tournament', '700 23px Poppins, Arial, sans-serif', innerW);
+                    var subLines = wrapLines(mctx, subParts.join(' · '), '500 11.5px Poppins, Arial, sans-serif', innerW);
+                    var colW = (innerW - 16) / 2;
+                    var row1H = 16 + Math.max(
+                        wrapLines(mctx, gridItems[0][1], '600 13px Poppins, Arial, sans-serif', colW).length,
+                        wrapLines(mctx, gridItems[1][1], '600 13px Poppins, Arial, sans-serif', colW).length
+                    ) * 17;
+                    var row2H = 16 + Math.max(
+                        wrapLines(mctx, gridItems[2][1], '600 13px Poppins, Arial, sans-serif', colW).length,
+                        wrapLines(mctx, gridItems[3][1], '600 13px Poppins, Arial, sans-serif', colW).length
+                    ) * 17;
+                    var row3H = gridItems[4]
+                        ? (16 + wrapLines(mctx, gridItems[4][1], '600 13px Poppins, Arial, sans-serif', innerW).length * 17 + 12)
+                        : 0;
+
+                    var topHalfH = 20 + 34 + 12 + 102 + 12 + 16 + (titleLines.length * 26) + (subLines.length * 16) + 14 + 14 + row1H + 12 + row2H + row3H + 18;
+                    var dividerY = pad + topHalfH;
+                    var stubH = 114;
+                    var cardH = topHalfH + 2 + stubH;
+                    var totalW = cardW + pad * 2;
+                    var totalH = cardH + pad * 2;
+
+                    var canvas = document.createElement('canvas');
+                    canvas.width = totalW * scale;
+                    canvas.height = totalH * scale;
+                    var ctx = canvas.getContext('2d');
+                    ctx.scale(scale, scale);
+
+                    // Backdrop
+                    ctx.fillStyle = '#06080f';
+                    ctx.fillRect(0, 0, totalW, totalH);
+
+                    function roundRectPath(x, y, w, h, r) {
+                        ctx.beginPath();
+                        ctx.moveTo(x + r, y);
+                        ctx.arcTo(x + w, y, x + w, y + h, r);
+                        ctx.arcTo(x + w, y + h, x, y + h, r);
+                        ctx.arcTo(x, y + h, x, y, r);
+                        ctx.arcTo(x, y, x + w, y, r);
+                        ctx.closePath();
+                    }
+
+                    // Card body + perforated side notches punched with backdrop color
+                    ctx.save();
+                    roundRectPath(pad, pad, cardW, cardH, 12);
+                    ctx.fillStyle = '#0b0e15';
+                    ctx.fill();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.clip();
+
+                    // Header
+                    var hy = pad + 20;
+                    if (logoImg) {
+                        var lw = 20;
+                        var lh = lw * (logoImg.height / logoImg.width);
+                        ctx.drawImage(logoImg, innerX, hy + (22 - lh) / 2, lw, lh);
+                    }
+                    ctx.fillStyle = '#fdfdfd';
+                    ctx.font = '700 11px Poppins, Arial, sans-serif';
+                    ctx.textAlign = 'left';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('UNITE ESPORTS', innerX + 28, hy + 11);
+
+                    ctx.fillStyle = '#7d8699';
+                    ctx.font = '600 10.5px Poppins, Arial, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText('#UEC-' + serialNum, innerX + innerW, hy + 11);
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                    ctx.beginPath();
+                    ctx.moveTo(innerX, hy + 34);
+                    ctx.lineTo(innerX + innerW, hy + 34);
+                    ctx.stroke();
+
+                    // Game Photo Banner
+                    var py = hy + 46;
+                    var ph = 102;
+                    ctx.save();
+                    roundRectPath(innerX, py, innerW, ph, 8);
+                    ctx.clip();
+                    if (photoImg) {
+                        var scaleFit = Math.max(innerW / photoImg.width, ph / photoImg.height);
+                        var dw = photoImg.width * scaleFit;
+                        var dh = photoImg.height * scaleFit;
+                        ctx.drawImage(photoImg, innerX + (innerW - dw) / 2, py + (ph - dh) * 0.22, dw, dh);
+                    } else {
+                        ctx.fillStyle = '#141926';
+                        ctx.fillRect(innerX, py, innerW, ph);
+                    }
+                    var grad = ctx.createLinearGradient(0, py + ph * 0.5, 0, py + ph);
+                    grad.addColorStop(0, 'rgba(11, 14, 21, 0)');
+                    grad.addColorStop(1, 'rgba(11, 14, 21, 0.72)');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(innerX, py, innerW, ph);
+                    ctx.restore();
+
+                    ctx.save();
+                    roundRectPath(innerX, py, innerW, ph, 8);
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Centered Hero Title
+                    var curY = py + ph + 16;
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fc0002';
+                    ctx.font = '700 10.5px Poppins, Arial, sans-serif';
+                    ctx.fillText((t.game || 'UEC').toUpperCase() + ' · OFFICIAL PASS', cardW / 2 + pad, curY);
+                    curY += 16;
+
+                    ctx.fillStyle = '#fdfdfd';
+                    ctx.font = '700 23px Poppins, Arial, sans-serif';
+                    titleLines.forEach(function (tl) {
+                        ctx.fillText(tl, cardW / 2 + pad, curY + 10);
+                        curY += 26;
+                    });
+
+                    ctx.fillStyle = '#8b94a7';
+                    ctx.font = '500 11.5px Poppins, Arial, sans-serif';
+                    subLines.forEach(function (sl) {
+                        ctx.fillText(sl, cardW / 2 + pad, curY + 6);
+                        curY += 16;
+                    });
+
+                    curY += 10;
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                    ctx.beginPath();
+                    ctx.moveTo(innerX, curY);
+                    ctx.lineTo(innerX + innerW, curY);
+                    ctx.stroke();
+                    curY += 16;
+
+                    // 2x2 Grid
+                    function drawCell(cx, cy, label, value, w) {
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = '#7d8699';
+                        ctx.font = '500 10px Poppins, Arial, sans-serif';
+                        ctx.fillText(label, cx, cy + 5);
+                        ctx.fillStyle = '#fdfdfd';
+                        ctx.font = '600 13px Poppins, Arial, sans-serif';
+                        var vLines = wrapLines(ctx, value, ctx.font, w);
+                        for (var li = 0; li < vLines.length; li++) {
+                            ctx.fillText(vLines[li], cx, cy + 21 + li * 17);
+                        }
+                    }
+
+                    var c1X = innerX + colW / 2;
+                    var c2X = innerX + colW + 16 + colW / 2;
+                    drawCell(c1X, curY, gridItems[0][0], gridItems[0][1], colW);
+                    drawCell(c2X, curY, gridItems[1][0], gridItems[1][1], colW);
+                    curY += row1H + 12;
+
+                    drawCell(c1X, curY, gridItems[2][0], gridItems[2][1], colW);
+                    drawCell(c2X, curY, gridItems[3][0], gridItems[3][1], colW);
+                    curY += row2H + (gridItems[4] ? 12 : 0);
+
+                    if (gridItems[4]) {
+                        drawCell(pad + cardW / 2, curY, gridItems[4][0], gridItems[4][1], innerW);
+                    }
+
+                    // Stub Section
+                    var stubY = dividerY + 16;
+                    ctx.save();
+                    roundRectPath(innerX, stubY, 72, 22, 3);
+                    ctx.fillStyle = '#fc0002';
+                    ctx.fill();
+                    ctx.restore();
+
+                    ctx.fillStyle = '#fdfdfd';
+                    ctx.font = '700 10px Poppins, Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('E-TICKET', innerX + 36, stubY + 11.5);
+
+                    ctx.fillStyle = '#7d8699';
+                    ctx.font = '500 10.5px Poppins, Arial, sans-serif';
+                    ctx.textAlign = 'right';
+                    ctx.fillText('www.uec.pages.dev', innerX + innerW, stubY + 11.5);
+
+                    // Barcode
+                    var bcY = stubY + 34;
+                    var bcScaleX = innerW / 260;
+                    ctx.fillStyle = 'rgba(253, 253, 253, 0.92)';
+                    for (var bi = 0; bi < barSpecs.length; bi++) {
+                        ctx.fillRect(innerX + barSpecs[bi][0] * bcScaleX, bcY, barSpecs[bi][1] * bcScaleX, 32);
+                    }
+
+                    ctx.fillStyle = '#8b94a7';
+                    ctx.font = '600 10px Poppins, Arial, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(serialCode.split('').join(' '), pad + cardW / 2, bcY + 46);
+                    ctx.restore();
+
+                    // Dashed tear line & side notches
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                    ctx.lineWidth = 1.5;
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath();
+                    ctx.moveTo(pad + 12, dividerY + 1);
+                    ctx.lineTo(pad + cardW - 12, dividerY + 1);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    ctx.fillStyle = '#06080f';
+                    ctx.beginPath();
+                    ctx.arc(pad, dividerY + 1, 10, -Math.PI / 2, Math.PI / 2);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(pad + cardW, dividerY + 1, 10, Math.PI / 2, -Math.PI / 2);
+                    ctx.fill();
+
+                    // Wrap JPEG in pure-JS single-page PDF
+                    var jpegDataUrl = canvas.toDataURL('image/jpeg', 0.96);
+                    var b64 = jpegDataUrl.split(',')[1] || '';
+                    var raw = window.atob(b64);
+                    var jpegBytes = new Uint8Array(raw.length);
+                    for (var ri = 0; ri < raw.length; ri++) {
+                        jpegBytes[ri] = raw.charCodeAt(ri);
+                    }
+                    function toBytes(str) {
+                        var arr = new Uint8Array(str.length);
+                        for (var si = 0; si < str.length; si++) {
+                            arr[si] = str.charCodeAt(si) & 0xff;
+                        }
+                        return arr;
+                    }
+                    var pageW = totalW.toFixed(2);
+                    var pageH = totalH.toFixed(2);
+                    var streamCmd = 'q\n' + pageW + ' 0 0 ' + pageH + ' 0 0 cm\n/Im0 Do\nQ\n';
+                    var parts = [];
+                    var offsets = [0];
+                    var pos = 0;
+                    function pushStr(s) {
+                        var b = toBytes(s);
+                        parts.push(b);
+                        pos += b.length;
+                    }
+                    function startObj(id) {
+                        offsets[id] = pos;
+                        pushStr(id + ' 0 obj\n');
+                    }
+                    pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+                    startObj(1); pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+                    startObj(2); pushStr('<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+                    startObj(3); pushStr('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pageW + ' ' + pageH + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n');
+                    startObj(4);
+                    pushStr('<< /Type /XObject /Subtype /Image /Width ' + canvas.width + ' /Height ' + canvas.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegBytes.length + ' >>\nstream\n');
+                    parts.push(jpegBytes);
+                    pos += jpegBytes.length;
+                    pushStr('\nendstream\nendobj\n');
+                    startObj(5);
+                    pushStr('<< /Length ' + streamCmd.length + ' >>\nstream\n' + streamCmd + 'endstream\nendobj\n');
+                    var xrefPos = pos;
+                    pushStr('xref\n0 6\n0000000000 65535 f \n');
+                    for (var oi = 1; oi <= 5; oi++) {
+                        var offStr = String(offsets[oi]);
+                        while (offStr.length < 10) {
+                            offStr = '0' + offStr;
+                        }
+                        pushStr(offStr + ' 00000 n \n');
+                    }
+                    pushStr('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+
+                    var pdfBlob = new Blob(parts, { type: 'application/pdf' });
+                    var url = URL.createObjectURL(pdfBlob);
+                    var dl = document.createElement('a');
+                    dl.href = url;
+                    dl.download = serialCode + '.pdf';
+                    document.body.appendChild(dl);
+                    dl.click();
+                    document.body.removeChild(dl);
+                    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+                }).catch(function () {
+                    window.print();
+                }).then(function () {
+                    $btn.prop('disabled', false);
+                });
+            }
+
+            $('#uecTicketPdfBtn').off('click').on('click', downloadTicketPdf);
+            $('#uecRegExistingView').append($ticketCard).show();
             return;
         }
 
@@ -674,7 +1101,7 @@
                     renderRegistrationModalBody();
                 }
             })
-            .catch(function () {});
+            .catch(function () { });
     }
 
     function renderTeam(members) {
@@ -828,7 +1255,7 @@
                     renderedFromCache = true;
                 }
             }
-        } catch (_err) {}
+        } catch (_err) { }
 
         window.UECAuth.apiFetch('/api/site-data')
             .then(function (r) { return r.ok ? r.json() : null; })
@@ -841,7 +1268,7 @@
                 }
                 try {
                     window.sessionStorage.setItem(SITE_DATA_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data }));
-                } catch (_err) {}
+                } catch (_err) { }
                 applySitePayload(data, true);
             })
             .catch(function () {

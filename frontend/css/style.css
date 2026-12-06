@@ -8385,7 +8385,8 @@ body.uec-admin-page {
   display: none;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: 52px 16px 24px;
+  overflow-y: auto;
   background: rgba(5, 8, 16, 0.78);
   backdrop-filter: blur(5px);
   font-family: "Poppins", sans-serif;
@@ -8937,7 +8938,7 @@ body.uec-admin-page {
 
 @media (max-width: 575px) {
   .uec-reg-modal-backdrop {
-    padding: 10px;
+    padding: 48px 14px 20px;
   }
 
   .uec-reg-modal {
@@ -9016,6 +9017,354 @@ body.uec-admin-page {
 
   .uec-admin-quick-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* --- UEC Minimal Portrait Event E-Ticket --- */
+.uec-reg-modal.is-ticket {
+  width: 100%;
+  max-width: 380px;
+  max-height: none;
+  margin: auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.uec-reg-modal.is-ticket .uec-reg-modal-head {
+  padding: 0;
+  border-bottom: none;
+  position: relative;
+  height: 0;
+}
+
+.uec-reg-modal.is-ticket .uec-reg-modal-head>div {
+  display: none;
+}
+
+.uec-reg-modal.is-ticket .uec-reg-modal-close {
+  position: absolute;
+  top: -36px;
+  right: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: rgba(253, 253, 253, 0.72);
+  font-size: 22px;
+  line-height: 1;
+  z-index: 20;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.uec-reg-modal.is-ticket .uec-reg-modal-close:hover {
+  background: transparent;
+  border: none;
+  color: #fc0002;
+}
+
+.uec-ticket-pdf-btn {
+  display: none;
+  position: absolute;
+  top: -36px;
+  right: 34px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: rgba(253, 253, 253, 0.72);
+  cursor: pointer;
+  z-index: 20;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.uec-reg-modal.is-ticket .uec-ticket-pdf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.uec-ticket-pdf-btn:hover {
+  background: transparent;
+  border: none;
+  color: #fdfdfd;
+}
+
+.uec-ticket-pdf-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.uec-reg-modal.is-ticket .uec-reg-modal-body {
+  padding: 0;
+}
+
+.uec-eticket {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  color: #fdfdfd;
+  filter: drop-shadow(0 24px 48px rgba(0, 0, 0, 0.72));
+}
+
+.uec-min-top {
+  background: #0b0e15;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  padding: 20px 22px 18px;
+  -webkit-mask-image:
+    radial-gradient(circle at 0 100%, transparent 0 10px, #000 10.5px),
+    radial-gradient(circle at 100% 100%, transparent 0 10px, #000 10.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 0 100%, transparent 0 10px, #000 10.5px),
+    radial-gradient(circle at 100% 100%, transparent 0 10px, #000 10.5px);
+  mask-composite: intersect;
+}
+
+.uec-min-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.uec-min-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.uec-min-logo {
+  width: 20px;
+  height: auto;
+  display: block;
+}
+
+.uec-min-brand span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #fdfdfd;
+}
+
+.uec-min-head-id {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  color: #7d8699;
+}
+
+.uec-min-photo-wrap {
+  margin-top: 12px;
+  height: 102px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  position: relative;
+}
+
+.uec-min-photo-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 55%, rgba(11, 14, 21, 0.72) 100%);
+  pointer-events: none;
+}
+
+.uec-min-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.uec-min-hero {
+  padding: 12px 0;
+  text-align: center;
+}
+
+.uec-min-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #fc0002;
+  margin-bottom: 4px;
+}
+
+.uec-min-title {
+  margin: 0 0 4px;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fdfdfd;
+  word-break: break-word;
+}
+
+.uec-min-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8b94a7;
+}
+
+.uec-min-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+.uec-min-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.uec-min-cell.is-full {
+  grid-column: 1 / -1;
+}
+
+.uec-min-lbl {
+  font-size: 10px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #7d8699;
+}
+
+.uec-min-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fdfdfd;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.uec-ticket-divider {
+  width: auto;
+  height: 2px;
+  margin: 0 10px;
+  background: repeating-linear-gradient(to right,
+      rgba(255, 255, 255, 0.2) 0 5px,
+      #0b0e15 5px 10px);
+  z-index: 3;
+}
+
+.uec-min-stub {
+  background: #0b0e15;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  padding: 15px 22px 16px;
+  text-align: center;
+  -webkit-mask-image:
+    radial-gradient(circle at 0 0, transparent 0 10px, #000 10.5px),
+    radial-gradient(circle at 100% 0, transparent 0 10px, #000 10.5px);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(circle at 0 0, transparent 0 10px, #000 10.5px),
+    radial-gradient(circle at 100% 0, transparent 0 10px, #000 10.5px);
+  mask-composite: intersect;
+}
+
+.uec-min-stub-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.uec-min-badge {
+  background: #fc0002;
+  color: #fdfdfd;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  text-transform: uppercase;
+}
+
+.uec-min-url {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #7d8699;
+}
+
+.uec-min-barcode-wrap .uec-ticket-barcode {
+  width: 100%;
+  height: 32px;
+  display: block;
+  opacity: 0.92;
+}
+
+.uec-min-serial {
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 2.6px;
+  color: #8b94a7;
+}
+
+@media (max-width: 440px) {
+  .uec-reg-modal.is-ticket {
+    max-width: 100%;
+    margin: auto;
+  }
+
+  .uec-reg-modal.is-ticket .uec-reg-modal-close {
+    top: -34px;
+    right: 0;
+  }
+
+  .uec-reg-modal.is-ticket .uec-ticket-pdf-btn {
+    top: -34px;
+    right: 34px;
+    left: auto;
+  }
+
+  .uec-min-top {
+    padding: 16px 16px 14px;
+  }
+
+  .uec-min-stub {
+    padding: 14px 16px;
+  }
+
+  .uec-min-grid {
+    gap: 10px 12px;
+  }
+}
+
+@media print {
+  body > *:not(#uecRegModalBackdrop) {
+    display: none !important;
+  }
+
+  #uecRegModalBackdrop {
+    position: static !important;
+    display: flex !important;
+    background: #06080f !important;
+    padding: 16mm !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .uec-reg-modal.is-ticket .uec-reg-modal-close,
+  .uec-reg-modal.is-ticket .uec-ticket-pdf-btn {
+    display: none !important;
   }
 }
 
