@@ -799,25 +799,55 @@
             return;
         }
 
+        var SITE_DATA_CACHE_KEY = 'uec_site_data_v1';
+        var SITE_DATA_CACHE_TTL_MS = 5 * 60 * 1000;
         var cachedPosts = [];
+        var renderedFromCache = false;
+
+        function applySitePayload(data, fetchRegs) {
+            if (!data) {
+                return;
+            }
+            applySiteSettings(data.settings);
+            cachedTournaments = data.tournaments || [];
+            renderAllTournaments(true);
+            if (fetchRegs) {
+                fetchMyRegistrations();
+            }
+            renderTeam(data.team);
+            cachedPosts = data.blog || [];
+            renderBlogPosts(cachedPosts, '');
+        }
+
+        try {
+            var rawCached = window.sessionStorage.getItem(SITE_DATA_CACHE_KEY);
+            if (rawCached) {
+                var parsedCache = JSON.parse(rawCached);
+                if (parsedCache && parsedCache.data && (Date.now() - Number(parsedCache.ts || 0)) <= SITE_DATA_CACHE_TTL_MS) {
+                    applySitePayload(parsedCache.data, false);
+                    renderedFromCache = true;
+                }
+            }
+        } catch (_err) {}
 
         window.UECAuth.apiFetch('/api/site-data')
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (!data) {
-                    renderAllTournaments(true);
+                    if (!renderedFromCache) {
+                        renderAllTournaments(true);
+                    }
                     return;
                 }
-                applySiteSettings(data.settings);
-                cachedTournaments = data.tournaments || [];
-                renderAllTournaments(true);
-                fetchMyRegistrations();
-                renderTeam(data.team);
-                cachedPosts = data.blog || [];
-                renderBlogPosts(cachedPosts, '');
+                try {
+                    window.sessionStorage.setItem(SITE_DATA_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data }));
+                } catch (_err) {}
+                applySitePayload(data, true);
             })
             .catch(function () {
-                renderAllTournaments(true);
+                if (!renderedFromCache) {
+                    renderAllTournaments(true);
+                }
             });
 
         if (typeof window.UECAuth.onAuthChange === 'function') {

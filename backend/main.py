@@ -10,6 +10,7 @@ import anyio
 import razorpay
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -341,6 +342,12 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
     cfg = app_settings or default_settings
     manager = ChatConnectionManager()
     state: Dict[str, Optional[StoreType]] = {"store": None}
+    site_data_cache: Dict[str, Any] = {"payload": None, "expires_at": 0.0}
+    SITE_DATA_CACHE_TTL_SECONDS = 20.0
+
+    def invalidate_site_data_cache() -> None:
+        site_data_cache["payload"] = None
+        site_data_cache["expires_at"] = 0.0
 
     def get_store() -> StoreType:
         if state["store"] is None:
@@ -354,6 +361,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
 
     app = FastAPI(title="UEC Backend API", lifespan=lifespan)
 
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.allow_origins,
@@ -369,7 +377,8 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         return {"status": "ok", "dbBackend": store.backend_name}
 
     @app.get("/api/config")
-    async def client_config() -> dict:
+    async def client_config(response: Response) -> dict:
+        response.headers["Cache-Control"] = "public, max-age=300, stale-while-revalidate=600"
         return {
             "firebaseEnabled": cfg.firebase_enabled,
             "firebaseConfig": cfg.firebase_config if cfg.firebase_enabled else {},
@@ -378,14 +387,22 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         }
 
     @app.get("/api/site-data")
-    async def site_data() -> dict:
+    async def site_data(response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-cache"
+        now = time.monotonic()
+        cached = site_data_cache["payload"]
+        if cached is not None and now < site_data_cache["expires_at"]:
+            return cached
         store = get_store()
-        return {
+        payload = {
             "settings": store.get_site_settings(),
             "tournaments": store.list_tournaments(),
             "blog": store.list_blog_posts(),
             "team": store.list_team_members(),
         }
+        site_data_cache["payload"] = payload
+        site_data_cache["expires_at"] = now + SITE_DATA_CACHE_TTL_SECONDS
+        return payload
 
     @app.get("/api/auth/me")
     async def auth_me(request: Request) -> dict:
@@ -567,7 +584,9 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             order = await create_razorpay_order(amount_paise, receipt, notes, cfg)
         except Exception:
             store.release_slot_hold(tournament["id"], user["uid"])
+            invalidate_site_data_cache()
             raise
+        invalidate_site_data_cache()
         return {
             "free": False,
             "keyId": cfg.razorpay_key_id,
@@ -585,6 +604,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in required.")
         store.release_slot_hold(tournament_id, user["uid"])
+        invalidate_site_data_cache()
         return {"released": True}
 
     @app.post("/api/tournaments/{tournament_id}/register", status_code=status.HTTP_201_CREATED)
@@ -651,6 +671,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
         except (TournamentNotFoundError, TournamentClosedError, DuplicateRegistrationError, SlotFullError) as exc:
             _raise_slot_http_error(exc)
+        invalidate_site_data_cache()
         return {"registration": reg}
 
     # --- Admin APIs ---
@@ -679,6 +700,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             k: v for k, v in body.model_dump().items() if v is not None
         }
         updated = store.update_site_settings(raw_updates)
+        invalidate_site_data_cache()
         if "chatEnabled" in raw_updates:
             await manager.broadcast({"type": "chat_status", "chatEnabled": bool(updated.get("chatEnabled", True))})
         return {"settings": updated}
@@ -702,6 +724,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             entry_fee=body.entryFee.strip()[:40],
             qr_code_url=body.qrCodeUrl.strip()[:300],
         )
+        invalidate_site_data_cache()
         return {"tournament": item}
 
     @app.patch("/api/admin/registrations/{reg_id}")
@@ -718,6 +741,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
         if not store.update_registration_status(reg_id, status_clean):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        invalidate_site_data_cache()
         return {"updated": True, "status": status_clean}
 
     @app.delete("/api/admin/registrations/{reg_id}")
@@ -726,6 +750,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         require_admin(request, cfg)
         if not store.delete_registration(reg_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        invalidate_site_data_cache()
         return {"deleted": True}
 
     @app.patch("/api/admin/tournaments/{tournament_id}")
@@ -734,6 +759,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         require_admin(request, cfg)
         if not store.update_tournament_status(tournament_id, body.status.strip()[:24] or "Upcoming"):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        invalidate_site_data_cache()
         return {"updated": True}
 
     @app.delete("/api/admin/tournaments/{tournament_id}")
@@ -742,6 +768,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         require_admin(request, cfg)
         if not store.delete_tournament(tournament_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        invalidate_site_data_cache()
         return {"deleted": True}
 
     @app.post("/api/admin/blog", status_code=status.HTTP_201_CREATED)
@@ -758,6 +785,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             summary=summary[:500],
             image_url=body.imageUrl.strip()[:200],
         )
+        invalidate_site_data_cache()
         return {"post": post}
 
     @app.delete("/api/admin/blog/{post_id}")
@@ -766,6 +794,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         require_admin(request, cfg)
         if not store.delete_blog_post(post_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Blog post not found.")
+        invalidate_site_data_cache()
         return {"deleted": True}
 
     @app.post("/api/admin/team", status_code=status.HTTP_201_CREATED)
@@ -783,6 +812,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             bio=body.bio.strip()[:160],
             icon=body.icon.strip()[:40] or "fas fa-gamepad",
         )
+        invalidate_site_data_cache()
         return {"member": member}
 
     @app.delete("/api/admin/team/{member_id}")
@@ -791,6 +821,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         require_admin(request, cfg)
         if not store.delete_team_member(member_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team member not found.")
+        invalidate_site_data_cache()
         return {"deleted": True}
 
     @app.delete("/api/admin/messages/{msg_id}")

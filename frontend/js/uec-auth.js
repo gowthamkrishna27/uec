@@ -9,10 +9,13 @@
     var configLoaded = false;
     var firebaseSdkPromise = null;
     var razorpaySdkPromise = null;
+    var backendStatePromise = null;
     var authListeners = [];
     var toastTimer = null;
 
     var SESSION_TOKEN_KEY = 'uec_session_token';
+    var CONFIG_CACHE_KEY = 'uec_cfg_v1';
+    var CONFIG_CACHE_TTL_MS = 5 * 60 * 1000;
 
     function resolveApiBase() {
         if (window.UEC_API_BASE) {
@@ -232,20 +235,57 @@
         return razorpaySdkPromise;
     }
 
+    function applyClientConfig(data) {
+        firebaseEnabled = Boolean(data && data.firebaseEnabled);
+        firebaseConfig = (data && data.firebaseConfig) ? data.firebaseConfig : null;
+        razorpayEnabled = Boolean(data && data.razorpayEnabled);
+        razorpayKeyId = (data && data.razorpayKeyId) ? String(data.razorpayKeyId) : '';
+        configLoaded = true;
+        $(window).trigger('uec:config-loaded');
+    }
+
+    function readCachedConfig() {
+        try {
+            var raw = window.sessionStorage.getItem(CONFIG_CACHE_KEY);
+            if (!raw) {
+                return null;
+            }
+            var parsed = JSON.parse(raw);
+            if (!parsed || !parsed.data || (Date.now() - Number(parsed.ts || 0)) > CONFIG_CACHE_TTL_MS) {
+                return null;
+            }
+            return parsed.data;
+        } catch (_err) {
+            return null;
+        }
+    }
+
+    function writeCachedConfig(data) {
+        try {
+            window.sessionStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: data }));
+        } catch (_err) {}
+    }
+
     function loadBackendState() {
-        var cfgPromise = apiFetch('/api/config')
-            .then(function (r) { return r.ok ? r.json() : {}; })
-            .then(function (data) {
-                firebaseEnabled = Boolean(data && data.firebaseEnabled);
-                firebaseConfig = (data && data.firebaseConfig) ? data.firebaseConfig : null;
-                razorpayEnabled = Boolean(data && data.razorpayEnabled);
-                razorpayKeyId = (data && data.razorpayKeyId) ? String(data.razorpayKeyId) : '';
-                configLoaded = true;
-                $(window).trigger('uec:config-loaded');
-            })
-            .catch(function () {
-                configLoaded = false;
-            });
+        if (backendStatePromise) {
+            return backendStatePromise;
+        }
+        var cachedCfg = readCachedConfig();
+        var cfgPromise;
+        if (cachedCfg) {
+            applyClientConfig(cachedCfg);
+            cfgPromise = Promise.resolve();
+        } else {
+            cfgPromise = apiFetch('/api/config')
+                .then(function (r) { return r.ok ? r.json() : {}; })
+                .then(function (data) {
+                    writeCachedConfig(data || {});
+                    applyClientConfig(data);
+                })
+                .catch(function () {
+                    configLoaded = false;
+                });
+        }
 
         var mePromise = apiFetch('/api/auth/me')
             .then(function (r) { return r.ok ? r.json() : { user: null }; })
@@ -263,7 +303,11 @@
                 setCurrentUser(null);
             });
 
-        return Promise.all([cfgPromise, mePromise]);
+        backendStatePromise = Promise.all([cfgPromise, mePromise]).then(
+            function (res) { backendStatePromise = null; return res; },
+            function (err) { backendStatePromise = null; throw err; }
+        );
+        return backendStatePromise;
     }
 
     function exchangeFirebaseToken(idToken) {
@@ -373,17 +417,7 @@
     };
 
     $(document).ready(function () {
-        loadBackendState().then(function () {
-            if (firebaseEnabled && firebaseConfig) {
-                ensureFirebaseAuth().then(function () {
-                    return window.firebase.auth().getRedirectResult();
-                }).then(function (result) {
-                    if (result && result.user) {
-                        return result.user.getIdToken().then(exchangeFirebaseToken);
-                    }
-                }).catch(function () {});
-            }
-        });
+        loadBackendState();
 
         $(document).on('click', '.uec-join-btn', function (e) {
             var $btn = $(this);

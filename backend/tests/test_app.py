@@ -563,3 +563,32 @@ async def test_slot_hold_and_concurrent_last_slot(tmp_path: Path, monkeypatch) -
         )
         assert reg2.status_code == 201
         assert (await holder_client.post(f"/api/tournaments/{tid}/razorpay-order", json=holder_body)).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_site_data_cache_headers_and_invalidation(tmp_path: Path, monkeypatch) -> None:
+    def fake_verify(token: str, cfg: Settings) -> dict:
+        return {"uid": "uid_admin", "name": "Admin", "email": "admin@uec.gg", "role": "admin"}
+
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", fake_verify)
+    cfg = _make_settings(tmp_path)
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        cfg_res = await client.get("/api/config")
+        assert cfg_res.status_code == 200
+        assert "max-age=300" in cfg_res.headers.get("cache-control", "")
+
+        site_res1 = await client.get("/api/site-data", headers={"Accept-Encoding": "gzip"})
+        assert site_res1.status_code == 200
+        assert site_res1.headers.get("cache-control") == "no-cache"
+        assert site_res1.headers.get("content-encoding") == "gzip"
+
+        assert (await client.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+        upd = await client.put("/api/admin/settings", json={"announcement": "Fast Mode Active"})
+        assert upd.status_code == 200
+
+        site_res2 = await client.get("/api/site-data")
+        assert site_res2.status_code == 200
+        assert site_res2.json()["settings"]["announcement"] == "Fast Mode Active"
