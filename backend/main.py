@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -7,6 +8,7 @@ from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import anyio
+import httpx
 import razorpay
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +32,11 @@ from .db import (
     TournamentNotFoundError,
 )
 from .firestore_store import FirestoreStore
+from .room_service import (
+    decrypt_room_secret,
+    encrypt_room_secret,
+    send_whatsapp_room_message,
+)
 
 logger = logging.getLogger("uec.backend")
 
@@ -109,6 +116,13 @@ class TournamentStatusRequest(BaseModel):
     status: str
 
 
+class TournamentRoomRequest(BaseModel):
+    roomId: str
+    roomPassword: str
+    releaseAt: int = 0
+    releaseNow: bool = False
+
+
 class CreateOrderRequest(BaseModel):
     amount: int
     currency: str = "INR"
@@ -135,6 +149,28 @@ class TournamentRegisterRequest(BaseModel):
 
 class RegistrationStatusRequest(BaseModel):
     status: str
+
+
+class OverlayRowPayload(BaseModel):
+    teamName: str
+    kills: int = 0
+    placePts: int = 0
+    totalPts: Optional[int] = None
+    alive: int = 4
+
+
+class OverlayUpdateRequest(BaseModel):
+    title: str = "ESPORTS CUP"
+    subtitle: str = "STANDINGS"
+    matchLabel: str = "LIVE MATCH"
+    game: str = "BGMI"
+    scene: str = "standings"
+    theme: str = "transparent"
+    visible: bool = True
+    ticker: str = "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV"
+    countdownSeconds: int = 0
+    countdownEndsAt: int = 0
+    rows: List[OverlayRowPayload] = []
 
 
 class BlogPostCreateRequest(BaseModel):
@@ -341,9 +377,11 @@ class ChatConnectionManager:
 def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
     cfg = app_settings or default_settings
     manager = ChatConnectionManager()
+    overlay_manager = ChatConnectionManager()
     state: Dict[str, Optional[StoreType]] = {"store": None}
     site_data_cache: Dict[str, Any] = {"payload": None, "expires_at": 0.0}
     SITE_DATA_CACHE_TTL_SECONDS = 20.0
+    dispatch_lock = asyncio.Lock()
 
     def invalidate_site_data_cache() -> None:
         site_data_cache["payload"] = None
@@ -354,12 +392,155 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             state["store"] = create_store(cfg)
         return state["store"]
 
+    async def _dispatch_room_for_tournament(
+        store: StoreType, secret_row: Dict[str, Any], force_all: bool = False
+    ) -> Dict[str, Any]:
+        room_id = decrypt_room_secret(secret_row.get("roomIdEnc", ""), cfg)
+        room_pw = decrypt_room_secret(secret_row.get("roomPasswordEnc", ""), cfg)
+        if not (room_id and room_pw):
+            return {"sent": 0, "failed": 0, "skipped": 0, "unconfigured": not cfg.whatsapp_enabled}
+
+        regs = store.list_registrations_for_room_dispatch(
+            secret_row["id"], only_unnotified=not force_all
+        )
+        now_ms = int(time.time() * 1000)
+        store.mark_tournament_room_released(secret_row["id"], now_ms)
+        if not regs:
+            return {"sent": 0, "failed": 0, "skipped": 0, "unconfigured": not cfg.whatsapp_enabled}
+
+        sent = 0
+        failed = 0
+        skipped = 0
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            for reg in regs:
+                res = await send_whatsapp_room_message(
+                    reg.get("contact", ""), secret_row, reg, room_id, room_pw, cfg, http_client=client
+                )
+                msg_now = int(time.time() * 1000)
+                if res.get("ok"):
+                    store.mark_registration_room_notification(reg["id"], msg_now, "")
+                    sent += 1
+                elif res.get("provider") == "unconfigured":
+                    store.mark_registration_room_notification(reg["id"], 0, res.get("error", ""))
+                    skipped += 1
+                else:
+                    store.mark_registration_room_notification(reg["id"], 0, res.get("error", "Send failed"))
+                    failed += 1
+        return {
+            "sent": sent,
+            "failed": failed,
+            "skipped": skipped,
+            "unconfigured": not cfg.whatsapp_enabled,
+        }
+
+    async def _dispatch_single_registration_if_released(
+        store: StoreType, reg: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        if reg.get("status") != "Approved":
+            return reg
+        secret = store.get_tournament_room_secret(str(reg.get("tournamentId", "")))
+        if not secret:
+            return reg
+        now_ms = int(time.time() * 1000)
+        rel_at = int(secret.get("roomReleaseAt", 0) or 0)
+        if not (secret.get("roomIdEnc") and secret.get("roomPasswordEnc") and 0 < rel_at <= now_ms):
+            return reg
+        room_id = decrypt_room_secret(secret["roomIdEnc"], cfg)
+        room_pw = decrypt_room_secret(secret["roomPasswordEnc"], cfg)
+        if not (room_id and room_pw):
+            return reg
+
+        if int(reg.get("roomNotifiedAt", 0) or 0) == 0:
+            res = await send_whatsapp_room_message(
+                reg.get("contact", ""), secret, reg, room_id, room_pw, cfg
+            )
+            msg_now = int(time.time() * 1000)
+            if res.get("ok"):
+                store.mark_registration_room_notification(reg["id"], msg_now, "")
+                reg = {**reg, "roomNotifiedAt": msg_now, "roomNotifyError": ""}
+            else:
+                err_txt = str(res.get("error", "") or "")
+                store.mark_registration_room_notification(reg["id"], 0, err_txt)
+                reg = {**reg, "roomNotifyError": err_txt}
+
+        return {
+            **reg,
+            "roomCredentials": {
+                "roomId": room_id,
+                "roomPassword": room_pw,
+                "releasedAt": int(secret.get("roomReleasedAt") or rel_at),
+            },
+        }
+
+    async def run_due_room_releases() -> Dict[str, Any]:
+        if dispatch_lock.locked():
+            return {"busy": True, "tournamentsProcessed": 0, "sent": 0}
+        async with dispatch_lock:
+            store = get_store()
+            now_ms = int(time.time() * 1000)
+            due = store.list_tournaments_due_for_room_release(now_ms)
+            total_sent = 0
+            processed = 0
+            for secret_row in due:
+                if int(secret_row.get("roomReleasedAt", 0) or 0) > 0:
+                    pending = store.list_registrations_for_room_dispatch(secret_row["id"], only_unnotified=True)
+                    if not pending:
+                        continue
+                summary = await _dispatch_room_for_tournament(store, secret_row, force_all=False)
+                total_sent += summary["sent"]
+                processed += 1
+            return {"busy": False, "tournamentsProcessed": processed, "sent": total_sent}
+
+    def _enrich_user_registration_room(
+        reg: Dict[str, Any], secrets_by_tid: Dict[str, Dict[str, Any]], now_ms: int
+    ) -> Dict[str, Any]:
+        sec = secrets_by_tid.get(str(reg.get("tournamentId", "")))
+        if not sec or not (sec.get("roomIdEnc") and sec.get("roomPasswordEnc")):
+            return reg
+        rel_at = int(sec.get("roomReleaseAt", 0) or 0)
+        if reg.get("status") != "Approved" or rel_at <= 0:
+            return reg
+        if now_ms < rel_at:
+            return {**reg, "roomReleasePending": {"releaseAt": rel_at}}
+        room_id = decrypt_room_secret(sec["roomIdEnc"], cfg)
+        room_pw = decrypt_room_secret(sec["roomPasswordEnc"], cfg)
+        if not (room_id and room_pw):
+            return reg
+        return {
+            **reg,
+            "roomCredentials": {
+                "roomId": room_id,
+                "roomPassword": room_pw,
+                "releasedAt": int(sec.get("roomReleasedAt") or rel_at),
+            },
+        }
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         get_store()
-        yield
+
+        async def _scheduler_loop() -> None:
+            while True:
+                try:
+                    await run_due_room_releases()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.warning("Scheduled room release pass failed: %s", exc)
+                await asyncio.sleep(15.0)
+
+        scheduler_task = asyncio.create_task(_scheduler_loop())
+        try:
+            yield
+        finally:
+            scheduler_task.cancel()
+            try:
+                await scheduler_task
+            except asyncio.CancelledError:
+                pass
 
     app = FastAPI(title="UEC Backend API", lifespan=lifespan)
+    app.state.dispatch_due_rooms = run_due_room_releases
 
     app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(
@@ -491,7 +672,15 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         user = get_current_user(request, cfg)
         if not user:
             return {"registrations": []}
-        return {"registrations": store.list_user_registrations(user["uid"])}
+        try:
+            await run_due_room_releases()
+        except Exception as exc:
+            logger.warning("Lazy room release check skipped: %s", exc)
+        regs = store.list_user_registrations(user["uid"])
+        secrets_by_tid = store.list_tournament_room_secrets()
+        now_ms = int(time.time() * 1000)
+        enriched = [_enrich_user_registration_room(r, secrets_by_tid, now_ms) for r in regs]
+        return {"registrations": enriched}
 
     @app.post("/api/create-order")
     async def api_create_order(body: CreateOrderRequest) -> dict:
@@ -671,6 +860,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
         except (TournamentNotFoundError, TournamentClosedError, DuplicateRegistrationError, SlotFullError) as exc:
             _raise_slot_http_error(exc)
+        reg = await _dispatch_single_registration_if_released(store, reg)
         invalidate_site_data_cache()
         return {"registration": reg}
 
@@ -680,12 +870,46 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
     async def admin_overview(request: Request) -> dict:
         store = get_store()
         require_admin(request, cfg)
+        try:
+            await run_due_room_releases()
+        except Exception as exc:
+            logger.warning("Admin room release check skipped: %s", exc)
+        tournaments = store.list_tournaments()
+        registrations = store.list_registrations(limit=250)
+        secrets_by_tid = store.list_tournament_room_secrets()
+        approved_counts: Dict[str, int] = {}
+        notified_counts: Dict[str, int] = {}
+        for r in registrations:
+            tid_key = str(r.get("tournamentId", ""))
+            if r.get("status") == "Approved":
+                approved_counts[tid_key] = approved_counts.get(tid_key, 0) + 1
+                if int(r.get("roomNotifiedAt", 0) or 0) > 0:
+                    notified_counts[tid_key] = notified_counts.get(tid_key, 0) + 1
+
+        enriched_tournaments = []
+        for t in tournaments:
+            sec = secrets_by_tid.get(str(t.get("id", "")), {})
+            room_id_plain = decrypt_room_secret(sec.get("roomIdEnc", ""), cfg)
+            room_pw_plain = decrypt_room_secret(sec.get("roomPasswordEnc", ""), cfg)
+            enriched_tournaments.append(
+                {
+                    **t,
+                    "roomId": room_id_plain,
+                    "roomPassword": room_pw_plain,
+                    "roomReleaseAt": int(sec.get("roomReleaseAt", 0) or 0),
+                    "roomReleasedAt": int(sec.get("roomReleasedAt", 0) or 0),
+                    "roomUpdatedAt": int(sec.get("roomUpdatedAt", 0) or 0),
+                    "eligibleCount": approved_counts.get(str(t.get("id", "")), 0),
+                    "notifiedCount": notified_counts.get(str(t.get("id", "")), 0),
+                }
+            )
         return {
             "dbBackend": store.backend_name,
+            "whatsappEnabled": cfg.whatsapp_enabled,
             "stats": store.get_stats(),
             "settings": store.get_site_settings(),
-            "tournaments": store.list_tournaments(),
-            "registrations": store.list_registrations(limit=250),
+            "tournaments": enriched_tournaments,
+            "registrations": registrations,
             "blog": store.list_blog_posts(),
             "team": store.list_team_members(),
             "members": store.list_members(),
@@ -741,8 +965,83 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
         if not store.update_registration_status(reg_id, status_clean):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        notified = False
+        if status_clean == "Approved":
+            reg = store.get_registration_by_id(reg_id)
+            if reg:
+                updated_reg = await _dispatch_single_registration_if_released(store, reg)
+                notified = int(updated_reg.get("roomNotifiedAt", 0) or 0) > 0
         invalidate_site_data_cache()
-        return {"updated": True, "status": status_clean}
+        return {"updated": True, "status": status_clean, "roomNotified": notified}
+
+    @app.put("/api/admin/tournaments/{tournament_id}/room")
+    async def admin_set_tournament_room(
+        tournament_id: str, body: TournamentRoomRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        room_id = body.roomId.strip()[:80]
+        room_password = body.roomPassword.strip()[:80]
+        if not room_id or not room_password:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Room ID and Room Password are required.",
+            )
+        now_ms = int(time.time() * 1000)
+        release_at = now_ms if body.releaseNow else max(0, int(body.releaseAt or 0))
+        if release_at <= 0:
+            release_at = now_ms
+
+        existing_secret = store.get_tournament_room_secret(tournament_id)
+        if existing_secret is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+
+        old_id = decrypt_room_secret(existing_secret.get("roomIdEnc", ""), cfg)
+        old_pw = decrypt_room_secret(existing_secret.get("roomPasswordEnc", ""), cfg)
+        creds_changed = (old_id != room_id) or (old_pw != room_password)
+
+        saved = store.set_tournament_room_credentials(
+            tournament_id=tournament_id,
+            room_id_enc=encrypt_room_secret(room_id, cfg),
+            room_password_enc=encrypt_room_secret(room_password, cfg),
+            release_at_ms=release_at,
+            reset_notifications=creds_changed,
+        )
+        if saved is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+
+        dispatch_summary = {"sent": 0, "failed": 0, "skipped": 0, "unconfigured": not cfg.whatsapp_enabled}
+        if release_at <= int(time.time() * 1000):
+            dispatch_summary = await _dispatch_room_for_tournament(store, saved, force_all=False)
+            saved = store.get_tournament_room_secret(tournament_id) or saved
+
+        invalidate_site_data_cache()
+        return {
+            "room": {
+                "tournamentId": str(tournament_id),
+                "roomId": room_id,
+                "roomPassword": room_password,
+                "roomReleaseAt": int(saved.get("roomReleaseAt", 0) or 0),
+                "roomReleasedAt": int(saved.get("roomReleasedAt", 0) or 0),
+            },
+            "dispatch": dispatch_summary,
+        }
+
+    @app.post("/api/admin/tournaments/{tournament_id}/room/notify")
+    async def admin_notify_tournament_room(tournament_id: str, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        secret = store.get_tournament_room_secret(tournament_id)
+        if not secret:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        if not (secret.get("roomIdEnc") and secret.get("roomPasswordEnc")):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Save Room ID and Password before sending notifications.",
+            )
+        summary = await _dispatch_room_for_tournament(store, secret, force_all=False)
+        invalidate_site_data_cache()
+        return {"dispatch": summary}
 
     @app.delete("/api/admin/registrations/{reg_id}")
     async def admin_delete_registration(reg_id: str, request: Request) -> dict:
@@ -842,6 +1141,156 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         await manager.broadcast({"type": "clear"})
         return {"cleared": count}
 
+    def _resolve_overlay_payload(store: StoreType, overlay_key: str) -> Dict[str, Any]:
+        key = (overlay_key or "default").strip() or "default"
+        saved = store.get_overlay_state(key)
+        if int(saved.get("updatedAt", 0) or 0) == 0 and key != "default":
+            t = store.get_tournament(key)
+            if t:
+                regs = store.list_registrations(tournament_id=key, limit=64)
+                approved = [r for r in regs if r.get("status") == "Approved"]
+                rows = [
+                    {
+                        "teamName": str(r.get("teamName") or r.get("captainIgn") or "SQUAD"),
+                        "kills": 0,
+                        "placePts": 0,
+                        "totalPts": 0,
+                        "alive": 4,
+                    }
+                    for r in approved[:32]
+                ]
+                return {
+                    **saved,
+                    "tournamentId": str(t["id"]),
+                    "title": str(t.get("title") or "ESPORTS CUP").upper(),
+                    "game": str(t.get("game") or "BGMI"),
+                    "matchLabel": str(t.get("schedule") or "LIVE MATCH"),
+                    "rows": rows,
+                }
+        return saved
+
+    @app.get("/api/overlay")
+    async def get_default_overlay() -> dict:
+        store = get_store()
+        return {"overlay": _resolve_overlay_payload(store, "default")}
+
+    @app.get("/api/overlay/{overlay_key}")
+    async def get_tournament_overlay(overlay_key: str) -> dict:
+        store = get_store()
+        return {"overlay": _resolve_overlay_payload(store, overlay_key)}
+
+    @app.put("/api/admin/overlay/{overlay_key}")
+    async def admin_update_overlay(
+        overlay_key: str, body: OverlayUpdateRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        key = (overlay_key or "default").strip()[:64] or "default"
+        scene_clean = body.scene.strip().lower()
+        allowed_scenes = ("standings", "hud", "winner", "starting", "paused", "brb", "ended", "hidden")
+        if scene_clean not in allowed_scenes:
+            scene_clean = "standings"
+        theme_clean = body.theme.strip().lower()
+        if theme_clean not in ("transparent", "uec-stage", "cup-violet"):
+            theme_clean = "transparent"
+
+        clean_rows: List[Dict[str, Any]] = []
+        for row in body.rows[:32]:
+            name = (row.teamName or "").strip()[:48]
+            if not name:
+                continue
+            kills = max(0, min(int(row.kills or 0), 999))
+            place_pts = max(0, min(int(row.placePts or 0), 999))
+            total_pts = (
+                max(0, min(int(row.totalPts), 9999))
+                if row.totalPts is not None
+                else kills + place_pts
+            )
+            clean_rows.append(
+                {
+                    "teamName": name,
+                    "kills": kills,
+                    "placePts": place_pts,
+                    "totalPts": total_pts,
+                    "alive": max(0, min(int(row.alive if row.alive is not None else 4), 4)),
+                }
+            )
+        clean_rows.sort(
+            key=lambda x: (x["totalPts"], x["placePts"], x["kills"]),
+            reverse=True,
+        )
+
+        countdown_secs = max(0, min(int(body.countdownSeconds or 0), 7200))
+        if body.countdownEndsAt and int(body.countdownEndsAt) > 0:
+            countdown_ends_at = int(body.countdownEndsAt)
+        elif countdown_secs > 0:
+            countdown_ends_at = int(time.time() * 1000) + (countdown_secs * 1000)
+        else:
+            countdown_ends_at = 0
+
+        saved = store.set_overlay_state(
+            key,
+            {
+                "title": body.title.strip()[:60] or "ESPORTS CUP",
+                "subtitle": body.subtitle.strip()[:40] or "STANDINGS",
+                "matchLabel": body.matchLabel.strip()[:50],
+                "game": body.game.strip()[:30] or "BGMI",
+                "scene": scene_clean,
+                "theme": theme_clean,
+                "visible": bool(body.visible),
+                "ticker": body.ticker.strip()[:180],
+                "countdownSeconds": countdown_secs,
+                "countdownEndsAt": countdown_ends_at,
+                "rows": clean_rows,
+            },
+        )
+        await overlay_manager.broadcast({"type": "overlay_update", "tournamentId": key, "overlay": saved})
+        return {"overlay": saved}
+
+    @app.post("/api/admin/overlay/{overlay_key}/sync-squads")
+    async def admin_sync_overlay_squads(overlay_key: str, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        key = (overlay_key or "default").strip()[:64] or "default"
+        current = _resolve_overlay_payload(store, key)
+        existing_rows = list(current.get("rows") or [])
+        seen_names = {str(r.get("teamName") or "").strip().lower() for r in existing_rows}
+
+        regs = store.list_registrations(tournament_id=None if key == "default" else key, limit=64)
+        for reg in regs:
+            if reg.get("status") != "Approved":
+                continue
+            tname = str(reg.get("teamName") or reg.get("captainIgn") or "").strip()[:48]
+            if tname and tname.lower() not in seen_names:
+                seen_names.add(tname.lower())
+                existing_rows.append(
+                    {"teamName": tname, "kills": 0, "placePts": 0, "totalPts": 0, "alive": 4}
+                )
+
+        existing_rows.sort(
+            key=lambda x: (int(x.get("totalPts", 0) or 0), int(x.get("placePts", 0) or 0)),
+            reverse=True,
+        )
+        t = store.get_tournament(key) if key != "default" else None
+        saved = store.set_overlay_state(
+            key,
+            {
+                "title": current.get("title") or (str(t["title"]).upper() if t else "ESPORTS CUP"),
+                "subtitle": current.get("subtitle") or "STANDINGS",
+                "matchLabel": current.get("matchLabel") or (str(t.get("schedule") or "") if t else "LIVE MATCH"),
+                "game": current.get("game") or (str(t.get("game") or "BGMI") if t else "BGMI"),
+                "scene": current.get("scene") or "standings",
+                "theme": current.get("theme") or "transparent",
+                "visible": bool(current.get("visible", True)),
+                "ticker": current.get("ticker") or "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV",
+                "countdownSeconds": int(current.get("countdownSeconds", 0) or 0),
+                "countdownEndsAt": int(current.get("countdownEndsAt", 0) or 0),
+                "rows": existing_rows[:32],
+            },
+        )
+        await overlay_manager.broadcast({"type": "overlay_update", "tournamentId": key, "overlay": saved})
+        return {"overlay": saved}
+
     @app.post("/api/admin/members/{uid}/ban")
     async def admin_ban_member(uid: str, body: BanMemberRequest, request: Request) -> dict:
         store = get_store()
@@ -863,6 +1312,17 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             manager.disconnect(websocket)
         except Exception:
             manager.disconnect(websocket)
+
+    @app.websocket("/ws/overlay")
+    async def websocket_overlay(websocket: WebSocket) -> None:
+        await overlay_manager.connect(websocket)
+        try:
+            while True:
+                await websocket.receive_text()
+        except WebSocketDisconnect:
+            overlay_manager.disconnect(websocket)
+        except Exception:
+            overlay_manager.disconnect(websocket)
 
     if cfg.serve_frontend and cfg.frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(cfg.frontend_dir), html=True), name="frontend")

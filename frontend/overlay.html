@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=1920, initial-scale=1">
+    <title>UEC OBS Stream Overlay</title>
+    <link rel="icon" href="img/UEC-logo.png">
+    <link rel="preconnect" href="https://uec-pj9l.onrender.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/overlay.css">
+</head>
+
+<body>
+    <div class="uec-obs-viewport">
+        <div id="uecObsStage" class="uec-obs-stage theme-transparent scene-standings" aria-live="polite">
+
+            <!-- Scene 1: Full-Width Standings Board (matches exact clean screenshot layout) -->
+            <section id="sceneStandings" class="obs-scene obs-standings">
+                <div class="obs-standings-bg">
+                    <div class="obs-bg-full">
+                        <div class="obs-cyber-grid" aria-hidden="true"></div>
+                        <div class="obs-light-streaks" aria-hidden="true">
+                            <span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span>
+                        </div>
+                    </div>
+                    <div class="obs-embers" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+
+                <div class="obs-standings-board">
+                    <div class="obs-header-brand">
+                        <img src="img/uec-icon.png" alt="UEC" class="obs-brand-icon">
+                        <div class="obs-brand-meta">
+                            <span class="obs-match-chip" id="obsMatchChip">LIVE MATCH</span>
+                            <span class="obs-game-chip" id="obsGameChip">BGMI</span>
+                        </div>
+                    </div>
+
+                    <div class="obs-title-block">
+                        <h1 id="obsTitle">ESPORTS CUP</h1>
+                        <h2 id="obsSubtitle">STANDINGS</h2>
+                    </div>
+
+                    <div id="obsLeaderboardList" class="obs-leaderboard-list"></div>
+                </div>
+            </section>
+
+            <!-- Scene 2: Transparent Live In-Game HUD -->
+            <section id="sceneHud" class="obs-scene obs-hud">
+                <div class="hud-top-left">
+                    <img src="img/uec-icon.png" alt="UEC" class="hud-logo">
+                    <div class="hud-title-col">
+                        <span class="hud-title" id="hudTitle">ESPORTS CUP</span>
+                        <span class="hud-sub" id="hudMatch">LIVE MATCH · BGMI</span>
+                    </div>
+                    <span class="hud-live-pill"><i class="obs-live-dot"></i>LIVE</span>
+                </div>
+
+                <div class="hud-top-right">
+                    <div class="hud-ladder-head">TOP STANDINGS</div>
+                    <div id="hudLadderList" class="hud-ladder-list"></div>
+                </div>
+
+                <div class="hud-bottom-bar">
+                    <span class="hud-bar-tag">UNITE ESPORTS</span>
+                    <div class="obs-marquee">
+                        <div class="obs-marquee-track" id="hudTickerTrack">
+                            <span class="hud-bar-text" id="hudTicker">UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV</span>
+                            <span class="hud-bar-text" id="hudTickerClone" aria-hidden="true">UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Scene 3: #1 Winner Spotlight (Minimal over Red Smoke) -->
+            <section id="sceneWinner" class="obs-scene obs-winner is-backdrop-scene">
+                <div class="obs-status-bg" aria-hidden="true">
+                    <div class="obs-smoke-bg">
+                        <span class="obs-smoke-wisp wisp-1"></span>
+                        <span class="obs-smoke-wisp wisp-2"></span>
+                        <span class="obs-smoke-wisp wisp-3"></span>
+                        <span class="obs-smoke-wisp wisp-4"></span>
+                        <div class="obs-smoke-vignette"></div>
+                    </div>
+                    <div class="obs-embers">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div class="winner-card is-minimal-winner">
+                    <img src="img/uec-3d-cup.png" alt="UEC Championship Cup" class="winner-cup-3d">
+                    <div class="winner-kicker" id="winnerKicker">MATCH CHAMPION · WWCD</div>
+                    <h2 class="winner-team" id="winnerTeamName">—</h2>
+                    <div class="status-min-rule" aria-hidden="true"></div>
+                    <div class="winner-stats">
+                        <div><span>KILLS</span><strong id="winnerKills">0</strong></div>
+                        <div><span>PLACEMENT</span><strong id="winnerPlace">0</strong></div>
+                        <div class="is-total"><span>TOTAL PTS</span><strong id="winnerTotal">0P</strong></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Scene 4: Stream Starting Soon (Minimal Red Smoke + Large UEC Logo) -->
+            <section id="sceneStarting" class="obs-scene obs-status-scene obs-starting is-backdrop-scene">
+                <div class="obs-status-bg" aria-hidden="true">
+                    <div class="obs-smoke-bg">
+                        <span class="obs-smoke-wisp wisp-1"></span>
+                        <span class="obs-smoke-wisp wisp-2"></span>
+                        <span class="obs-smoke-wisp wisp-3"></span>
+                        <span class="obs-smoke-wisp wisp-4"></span>
+                        <div class="obs-smoke-vignette"></div>
+                    </div>
+                    <div class="obs-embers">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div class="status-slate-card is-open-stage is-starting-hero">
+                    <img src="img/uec-icon.png" alt="UEC" class="status-min-logo">
+                    <h2 class="status-heading is-hero-starting">STREAM STARTING SOON</h2>
+                    <div class="status-min-rule" aria-hidden="true"></div>
+                    <strong id="startingCountdown" class="status-min-timer">05:00</strong>
+                </div>
+            </section>
+
+            <!-- Scene 5: Stream Paused (Minimal Red Smoke + Large UEC Logo) -->
+            <section id="scenePaused" class="obs-scene obs-status-scene obs-paused is-backdrop-scene">
+                <div class="obs-status-bg" aria-hidden="true">
+                    <div class="obs-smoke-bg">
+                        <span class="obs-smoke-wisp wisp-1"></span>
+                        <span class="obs-smoke-wisp wisp-2"></span>
+                        <span class="obs-smoke-wisp wisp-3"></span>
+                        <span class="obs-smoke-wisp wisp-4"></span>
+                        <div class="obs-smoke-vignette"></div>
+                    </div>
+                    <div class="obs-embers">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div class="status-slate-card is-open-stage is-starting-hero">
+                    <img src="img/uec-icon.png" alt="UEC" class="status-min-logo">
+                    <h2 class="status-heading is-hero-starting">STREAM PAUSED</h2>
+                    <div class="status-min-rule" aria-hidden="true"></div>
+                    <div class="status-sub-msg is-min-sub" id="pauseSubMsg">MATCH WILL RESUME SHORTLY</div>
+                </div>
+            </section>
+
+            <!-- Scene 6: Be Right Back (Minimal Red Smoke + Large UEC Logo) -->
+            <section id="sceneBrb" class="obs-scene obs-status-scene obs-brb is-backdrop-scene">
+                <div class="obs-status-bg" aria-hidden="true">
+                    <div class="obs-smoke-bg">
+                        <span class="obs-smoke-wisp wisp-1"></span>
+                        <span class="obs-smoke-wisp wisp-2"></span>
+                        <span class="obs-smoke-wisp wisp-3"></span>
+                        <span class="obs-smoke-wisp wisp-4"></span>
+                        <div class="obs-smoke-vignette"></div>
+                    </div>
+                    <div class="obs-embers">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div class="status-slate-card is-open-stage is-starting-hero">
+                    <img src="img/uec-icon.png" alt="UEC" class="status-min-logo">
+                    <h2 class="status-heading is-hero-starting">BE RIGHT BACK</h2>
+                    <div class="status-min-rule" aria-hidden="true"></div>
+                    <div class="status-sub-msg is-min-sub" id="brbEventTitle">NEXT MATCH SHORTLY</div>
+                </div>
+            </section>
+
+            <!-- Scene 7: Stream Ended / Outro (Minimal Red Smoke + Large UEC Logo) -->
+            <section id="sceneEnded" class="obs-scene obs-status-scene obs-ended is-backdrop-scene">
+                <div class="obs-status-bg" aria-hidden="true">
+                    <div class="obs-smoke-bg">
+                        <span class="obs-smoke-wisp wisp-1"></span>
+                        <span class="obs-smoke-wisp wisp-2"></span>
+                        <span class="obs-smoke-wisp wisp-3"></span>
+                        <span class="obs-smoke-wisp wisp-4"></span>
+                        <div class="obs-smoke-vignette"></div>
+                    </div>
+                    <div class="obs-embers">
+                        <span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                </div>
+                <div class="status-slate-card is-open-stage is-starting-hero">
+                    <img src="img/uec-icon.png" alt="UEC" class="status-min-logo">
+                    <h2 class="status-heading is-hero-starting is-outro-title">THANKS FOR WATCHING</h2>
+                    <div class="status-min-rule" aria-hidden="true"></div>
+                    <div class="status-sub-msg is-min-sub" id="endedChampionLine">SEE YOU AT THE NEXT TOURNAMENT</div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <script src="js/uec-config.js"></script>
+    <script src="js/overlay.js"></script>
+</body>
+
+</html>

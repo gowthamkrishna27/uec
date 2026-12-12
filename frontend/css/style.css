@@ -9244,6 +9244,130 @@ body.uec-admin-page {
   color: #7d8699;
 }
 
+.uec-min-lbl.is-room {
+  color: #fc0002;
+  font-weight: 700;
+}
+
+.uec-card-room-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(252, 0, 2, 0.08);
+  border: 1px solid rgba(252, 0, 2, 0.35);
+}
+
+.uec-card-room-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  color: #fc0002;
+  margin-bottom: 6px;
+}
+
+.uec-card-room-vals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+.uec-card-room-vals span {
+  display: block;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.uec-card-room-vals strong {
+  color: #fdfdfd;
+  font-size: 13.5px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.uec-card-room-note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+/* --- Admin OBS Overlay Manager --- */
+.uec-ov-preview-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #06080f;
+}
+
+.uec-ov-preview-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.uec-ov-rows-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.uec-ov-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.uec-ov-rank {
+  width: 28px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fc0002;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.uec-ov-name-inp {
+  flex: 1;
+  min-width: 110px;
+}
+
+.uec-ov-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.uec-ov-field span {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8b94a7;
+}
+
+.uec-ov-num-inp {
+  width: 60px;
+  text-align: center;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+.uec-ov-total {
+  width: 48px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fdfdfd;
+  flex-shrink: 0;
+}
+
 .uec-min-val {
   font-size: 13px;
   font-weight: 600;

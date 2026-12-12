@@ -592,3 +592,260 @@ async def test_site_data_cache_headers_and_invalidation(tmp_path: Path, monkeypa
         site_res2 = await client.get("/api/site-data")
         assert site_res2.status_code == 200
         assert site_res2.json()["settings"]["announcement"] == "Fast Mode Active"
+
+
+@pytest.mark.asyncio
+async def test_room_credentials_schedule_whatsapp_and_post_release_verification(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import hashlib
+    import hmac
+    import sqlite3
+    import time
+
+    def fake_verify(token: str, cfg: Settings) -> dict:
+        if token == "adm":
+            return {"uid": "uid_admin", "name": "Admin", "email": "admin@uec.gg", "role": "admin"}
+        return {"uid": f"uid_{token}", "name": f"Player {token}", "email": f"{token}@uec.gg", "role": "member"}
+
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", fake_verify)
+
+    created_orders = {}
+
+    async def fake_create_order(amount_paise: int, receipt: str, notes: dict, cfg: Settings, currency: str = "INR"):
+        oid = f"order_{notes['uid']}"
+        order = {"id": oid, "amount": amount_paise, "currency": currency, "notes": notes}
+        created_orders[oid] = order
+        return order
+
+    async def fake_fetch_order(order_id: str, cfg: Settings):
+        return created_orders[order_id]
+
+    sent_whatsapp = []
+
+    async def fake_send_whatsapp(to_phone, tournament, registration, room_id, room_password, cfg, http_client=None):
+        sent_whatsapp.append({
+            "to": to_phone,
+            "regId": registration["id"],
+            "teamName": registration["teamName"],
+            "roomId": room_id,
+            "roomPassword": room_password,
+        })
+        return {"ok": True, "provider": "meta", "statusCode": 200}
+
+    monkeypatch.setattr(main_module, "create_razorpay_order", fake_create_order)
+    monkeypatch.setattr(main_module, "fetch_razorpay_order", fake_fetch_order)
+    monkeypatch.setattr(main_module, "send_whatsapp_room_message", fake_send_whatsapp)
+
+    cfg = _make_settings(tmp_path)
+    cfg.razorpay_key_id = "rzp_test_key"
+    cfg.razorpay_key_secret = "rzp_test_sec"
+    cfg.whatsapp_access_token = "wa_test_token"
+    cfg.whatsapp_phone_number_id = "123456789"
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p1, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p2, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p3:
+        for client, tok in ((adm, "adm"), (p1, "p1"), (p2, "p2"), (p3, "p3")):
+            assert (await client.post("/api/auth/firebase", json={"id_token": tok})).status_code == 200
+
+        # Create Paid Tournament + Free Pending Tournament? Even simpler: 1 Paid tournament and 1 Free tournament
+        paid_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Room Cup", "game": "BGMI", "entryFee": "₹50", "status": "Open", "maxSlots": 10},
+        )
+        paid_tid = paid_res.json()["tournament"]["id"]
+
+        free_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Free Room Scrim", "game": "Free Fire MAX", "entryFee": "Free", "status": "Open", "maxSlots": 10},
+        )
+        free_tid = free_res.json()["tournament"]["id"]
+
+        # P1 completes paid Razorpay registration BEFORE release (Approved immediately)
+        p1_body = {"teamName": "Alpha", "captainIgn": "CapA", "inGameId": "111", "contact": "9876543210"}
+        o1 = (await p1.post(f"/api/tournaments/{paid_tid}/razorpay-order", json=p1_body)).json()["orderId"]
+        s1 = hmac.new(cfg.razorpay_key_secret.encode("utf-8"), f"{o1}|pay_1".encode("utf-8"), hashlib.sha256).hexdigest()
+        assert (await p1.post(f"/api/tournaments/{paid_tid}/register", json={**p1_body, "razorpayOrderId": o1, "razorpayPaymentId": "pay_1", "razorpaySignature": s1})).status_code == 201
+
+        # P2 registers on Free tournament (starts Pending / unverified!)
+        p2_body = {"teamName": "Beta", "captainIgn": "CapB", "inGameId": "222", "contact": "9123456789"}
+        p2_reg = (await p2.post(f"/api/tournaments/{free_tid}/register", json=p2_body)).json()["registration"]
+        assert p2_reg["status"] == "Pending"
+
+        # 1. Admin enters Room ID & Password scheduled for 1 hour in the future
+        future_ms = int(time.time() * 1000) + 3600_000
+        save_paid = await adm.put(
+            f"/api/admin/tournaments/{paid_tid}/room",
+            json={"roomId": "88990011", "roomPassword": "UEC_SECRET_99", "releaseAt": future_ms},
+        )
+        assert save_paid.status_code == 200
+        assert len(sent_whatsapp) == 0
+
+        # 2. Raw DB does NOT store plaintext Room ID / Password, and /api/site-data does NOT leak them
+        with sqlite3.connect(str(cfg.db_path)) as conn:
+            row = conn.execute(
+                "SELECT room_id_enc, room_password_enc FROM tournaments WHERE id = ?", (int(paid_tid),)
+            ).fetchone()
+            assert row[0] and row[0] != "88990011" and "88990011" not in row[0]
+            assert row[1] and row[1] != "UEC_SECRET_99" and "UEC_SECRET_99" not in row[1]
+
+        site_text = (await p1.get("/api/site-data")).text
+        assert "88990011" not in site_text
+        assert "UEC_SECRET_99" not in site_text
+
+        # Before scheduled release time: Approved P1 sees roomReleasePending, NOT credentials
+        my_p1_before = (await p1.get("/api/tournaments/my-registrations")).json()["registrations"][0]
+        assert "roomCredentials" not in my_p1_before
+        assert my_p1_before["roomReleasePending"]["releaseAt"] == future_ms
+
+        # Admin overview sees decrypted credentials
+        ov = (await adm.get("/api/admin/overview")).json()
+        paid_admin = [x for x in ov["tournaments"] if x["id"] == paid_tid][0]
+        assert paid_admin["roomId"] == "88990011"
+        assert paid_admin["roomPassword"] == "UEC_SECRET_99"
+
+        # 3. At release time: simulate time reached by setting releaseAt <= now and triggering scheduler
+        past_ms = int(time.time() * 1000) - 1000
+        res_rel = await adm.put(
+            f"/api/admin/tournaments/{paid_tid}/room",
+            json={"roomId": "88990011", "roomPassword": "UEC_SECRET_99", "releaseAt": past_ms},
+        )
+        assert res_rel.status_code == 200
+        assert len(sent_whatsapp) == 1
+        assert sent_whatsapp[0]["teamName"] == "Alpha"
+        assert sent_whatsapp[0]["roomId"] == "88990011"
+        assert sent_whatsapp[0]["roomPassword"] == "UEC_SECRET_99"
+
+        # Running dispatch_due_rooms again does NOT duplicate messages
+        await app.state.dispatch_due_rooms()
+        assert len(sent_whatsapp) == 1
+
+        # 4. Dashboard now displays credentials for P1
+        my_p1_after = (await p1.get("/api/tournaments/my-registrations")).json()["registrations"][0]
+        assert my_p1_after["roomCredentials"]["roomId"] == "88990011"
+        assert my_p1_after["roomCredentials"]["roomPassword"] == "UEC_SECRET_99"
+
+        # 5a. Player P3 registers & pays AFTER release -> receives WhatsApp & credentials immediately
+        p3_body = {"teamName": "Gamma", "captainIgn": "CapG", "inGameId": "333", "contact": "9988776655"}
+        o3 = (await p3.post(f"/api/tournaments/{paid_tid}/razorpay-order", json=p3_body)).json()["orderId"]
+        s3 = hmac.new(cfg.razorpay_key_secret.encode("utf-8"), f"{o3}|pay_3".encode("utf-8"), hashlib.sha256).hexdigest()
+        reg3_res = await p3.post(
+            f"/api/tournaments/{paid_tid}/register",
+            json={**p3_body, "razorpayOrderId": o3, "razorpayPaymentId": "pay_3", "razorpaySignature": s3},
+        )
+        assert reg3_res.status_code == 201
+        reg3_data = reg3_res.json()["registration"]
+        assert reg3_data["roomCredentials"]["roomId"] == "88990011"
+        assert len(sent_whatsapp) == 2
+        assert sent_whatsapp[1]["teamName"] == "Gamma"
+
+        # 5b. Pending free/manual entry P2 gets room released ONLY after admin approves/verifies payment
+        await adm.put(
+            f"/api/admin/tournaments/{free_tid}/room",
+            json={"roomId": "77665544", "roomPassword": "FFPASS", "releaseNow": True},
+        )
+        # Still Pending -> NOT notified and NO credentials on dashboard yet
+        assert len(sent_whatsapp) == 2
+        assert "roomCredentials" not in (await p2.get("/api/tournaments/my-registrations")).json()["registrations"][0]
+
+        # Admin verifies & approves P2 -> WhatsApp fires + Dashboard reveals credentials immediately
+        patch_p2 = await adm.patch(
+            f"/api/admin/registrations/{p2_reg['id']}",
+            json={"status": "Approved"},
+        )
+        assert patch_p2.status_code == 200
+        assert patch_p2.json()["roomNotified"] is True
+        assert len(sent_whatsapp) == 3
+        assert sent_whatsapp[2]["teamName"] == "Beta"
+        assert sent_whatsapp[2]["roomId"] == "77665544"
+        assert (await p2.get("/api/tournaments/my-registrations")).json()["registrations"][0]["roomCredentials"]["roomId"] == "77665544"
+
+
+@pytest.mark.asyncio
+async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) -> None:
+    def fake_verify(token: str, cfg: Settings) -> dict:
+        if token == "adm":
+            return {"uid": "uid_admin", "name": "Admin", "email": "admin@uec.gg", "role": "admin"}
+        return {"uid": f"uid_{token}", "name": f"Player {token}", "email": f"{token}@uec.gg", "role": "member"}
+
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", fake_verify)
+    cfg = _make_settings(tmp_path)
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p1, \
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as p2:
+        for client, tok in ((adm, "adm"), (p1, "p1"), (p2, "p2")):
+            assert (await client.post("/api/auth/firebase", json={"id_token": tok})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Esports Cup", "game": "BGMI", "status": "Open", "schedule": "Match 1"},
+        )
+        tid = t_res.json()["tournament"]["id"]
+
+        r1 = await p1.post(f"/api/tournaments/{tid}/register", json={"teamName": "Blitz Squadron", "captainIgn": "B1", "inGameId": "1", "contact": "9876543210"})
+        r2 = await p2.post(f"/api/tournaments/{tid}/register", json={"teamName": "Pressure Crew", "captainIgn": "P1", "inGameId": "2", "contact": "9876543211"})
+        assert r1.status_code == 201
+        assert r2.status_code == 201
+        await adm.patch(f"/api/admin/registrations/{r1.json()['registration']['id']}", json={"status": "Approved"})
+
+        # Public overlay read before admin save auto-seeds only Approved squads
+        ov_init = (await p1.get(f"/api/overlay/{tid}")).json()["overlay"]
+        assert ov_init["title"] == "ESPORTS CUP"
+        assert [r["teamName"] for r in ov_init["rows"]] == ["Blitz Squadron"]
+
+        # Non-admin update rejected
+        assert (await p1.put(f"/api/admin/overlay/{tid}", json={"title": "Hack"})).status_code == 403
+
+        # Admin saves points & sorts descending by totalPts
+        upd = await adm.put(
+            f"/api/admin/overlay/{tid}",
+            json={
+                "title": "ESPORTS CUP",
+                "subtitle": "STANDINGS",
+                "matchLabel": "MATCH 2 · MIRAMAR",
+                "scene": "standings",
+                "theme": "cup-violet",
+                "rows": [
+                    {"teamName": "Blitz Squadron", "kills": 10, "placePts": 10},
+                    {"teamName": "Custom Invited", "kills": 20, "placePts": 15},
+                ],
+            },
+        )
+        assert upd.status_code == 200
+        saved = upd.json()["overlay"]
+        assert saved["theme"] == "cup-violet"
+        assert saved["rows"][0]["teamName"] == "Custom Invited"
+        assert saved["rows"][0]["totalPts"] == 35
+        assert saved["rows"][1]["totalPts"] == 20
+
+        # Approving P2 then syncing merges Pressure Crew without resetting existing scores
+        await adm.patch(f"/api/admin/registrations/{r2.json()['registration']['id']}", json={"status": "Approved"})
+        synced = (await adm.post(f"/api/admin/overlay/{tid}/sync-squads")).json()["overlay"]
+        names = [r["teamName"] for r in synced["rows"]]
+        assert names == ["Custom Invited", "Blitz Squadron", "Pressure Crew"]
+        assert synced["rows"][0]["totalPts"] == 35
+        assert synced["rows"][2]["totalPts"] == 0
+
+        # Starting Soon scene with countdown + Paused scene
+        start_res = await adm.put(
+            f"/api/admin/overlay/{tid}",
+            json={"scene": "starting", "countdownSeconds": 300, "rows": synced["rows"]},
+        )
+        assert start_res.status_code == 200
+        start_ov = start_res.json()["overlay"]
+        assert start_ov["scene"] == "starting"
+        assert start_ov["countdownEndsAt"] > start_ov["updatedAt"]
+
+        pause_res = await adm.put(
+            f"/api/admin/overlay/{tid}",
+            json={"scene": "paused", "rows": synced["rows"]},
+        )
+        assert pause_res.status_code == 200
+        assert pause_res.json()["overlay"]["scene"] == "paused"

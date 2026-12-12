@@ -44,6 +44,10 @@ $(document).ready(function () {
                 title: 'Team Roster',
                 sub: 'Manage leadership and division cards displayed on team.html.'
             },
+            overlay: {
+                title: 'Stream Overlay (OBS Studio)',
+                sub: 'Control live 1920×1080 standings, scores, and HUD scenes pushed instantly to OBS.'
+            },
             moderation: {
                 title: 'Members & Chat',
                 sub: 'Manage signed-in UEC accounts and moderate #global-chat live.'
@@ -195,6 +199,45 @@ $(document).ready(function () {
             return 'is-upcoming';
         }
 
+        function toDatetimeLocalValue(ms) {
+            if (!ms) {
+                return '';
+            }
+            var d = new Date(Number(ms));
+            if (isNaN(d.getTime())) {
+                return '';
+            }
+            function pad(n) { return n < 10 ? '0' + n : String(n); }
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+                'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        }
+
+        var activeRoomTournamentId = null;
+
+        function openRoomModal(t) {
+            activeRoomTournamentId = String(t.id);
+            $('#uecRoomModalTitle').text(t.title || 'Room Credentials');
+            $('#uecRoomModalSub').text(
+                (t.game || 'UEC') + ' · Eligible Approved Squads: ' + Number(t.eligibleCount || 0) +
+                ' · WhatsApp Sent: ' + Number(t.notifiedCount || 0)
+            );
+            $('#uecRoomIdInput').val(t.roomId || '');
+            $('#uecRoomPassInput').val(t.roomPassword || '');
+            $('#uecRoomReleaseInput').val(toDatetimeLocalValue(t.roomReleaseAt));
+            var waEnabled = Boolean(cachedOverview && cachedOverview.whatsappEnabled);
+            $('#uecRoomWaNote').text(
+                waEnabled
+                    ? 'WhatsApp Cloud API / webhook is active — eligible squads will receive automatic messages.'
+                    : 'WhatsApp API keys not configured in backend/.env yet (dashboard credentials still unlock automatically).'
+            );
+            $('#uecRoomModalBackdrop').addClass('is-open');
+        }
+
+        function closeRoomModal() {
+            $('#uecRoomModalBackdrop').removeClass('is-open');
+            activeRoomTournamentId = null;
+        }
+
         function renderTournaments(items) {
             var $list = $('#uecAdminTournamentsList').empty();
             if (!items || !items.length) {
@@ -214,9 +257,29 @@ $(document).ready(function () {
                     $('<strong>').text(t.title),
                     $('<span>').addClass('uec-status-pill ' + statusPillClass(t.status)).text(t.status || 'Upcoming')
                 );
-                $info.append($titleLine, $('<span>').text(meta || 'No schedule set'));
+                var roomSummary = 'Room credentials not set';
+                if (t.hasRoomCredentials) {
+                    var relMs = Number(t.roomReleaseAt || 0);
+                    var relLabel = relMs > Date.now()
+                        ? ('Releases ' + new Date(relMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))
+                        : 'Released';
+                    roomSummary = 'Room ID: ' + (t.roomId || '—') + ' · Pass: ' + (t.roomPassword || '—') +
+                        ' · ' + relLabel + ' · WhatsApp ' + Number(t.notifiedCount || 0) + '/' + Number(t.eligibleCount || 0);
+                }
+                $info.append(
+                    $titleLine,
+                    $('<span>').text(meta || 'No schedule set'),
+                    $('<span>').css({ color: t.hasRoomCredentials ? '#4ade80' : '#8b94a7', fontSize: '11.5px' }).text(roomSummary)
+                );
 
                 var $actions = $('<div>').addClass('uec-admin-row-actions');
+                var $roomBtn = $('<button>')
+                    .attr('type', 'button')
+                    .addClass('uec-admin-btn')
+                    .text(t.hasRoomCredentials ? 'Edit Room' : 'Set Room')
+                    .on('click', function () {
+                        openRoomModal(t);
+                    });
                 var $viewSquads = $('<button>')
                     .attr('type', 'button')
                     .addClass('uec-admin-btn')
@@ -252,7 +315,7 @@ $(document).ready(function () {
                             });
                     });
 
-                $actions.append($viewSquads, $select, $del);
+                $actions.append($roomBtn, $viewSquads, $select, $del);
                 $row.append($info, $actions);
                 $list.append($row);
             });
@@ -354,6 +417,11 @@ $(document).ready(function () {
                 if (reg.userEmail) {
                     line2Parts.push(reg.userEmail);
                 }
+                if (Number(reg.roomNotifiedAt || 0) > 0) {
+                    line2Parts.push('WhatsApp Room Sent');
+                } else if (reg.roomNotifyError) {
+                    line2Parts.push('WhatsApp: ' + reg.roomNotifyError);
+                }
                 $info.append($head, $('<span>').text(line1));
                 if (line2Parts.length) {
                     $info.append($('<span>').css('opacity', 0.8).text(line2Parts.join(' · ')));
@@ -368,8 +436,12 @@ $(document).ready(function () {
                     window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), {
                         method: 'PATCH',
                         body: JSON.stringify({ status: $select.val() })
-                    }).then(function () {
-                        notify('Registration updated to ' + $select.val() + '.');
+                    }).then(function (r) { return r.json(); }).then(function (res) {
+                        var msg = 'Registration updated to ' + $select.val() + '.';
+                        if (res && res.roomNotified) {
+                            msg = 'Registration approved & WhatsApp room details sent.';
+                        }
+                        notify(msg);
                         loadOverview();
                     });
                 });
@@ -597,6 +669,7 @@ $(document).ready(function () {
                     populateSettingsForm(data.settings);
                     renderTournaments(data.tournaments);
                     syncRegistrationTournamentOptions(data.tournaments);
+                    syncOverlayTournamentOptions(data.tournaments);
                     renderRegistrations();
                     renderBlogPosts(data.blog);
                     renderTeam(data.team);
@@ -814,6 +887,78 @@ $(document).ready(function () {
             });
         });
 
+        function submitRoomCredentials(releaseNow) {
+            if (!activeRoomTournamentId) {
+                return;
+            }
+            var roomId = $.trim($('#uecRoomIdInput').val());
+            var roomPassword = $.trim($('#uecRoomPassInput').val());
+            if (!roomId || !roomPassword) {
+                notify('Enter both Room ID and Password.');
+                return;
+            }
+            var relRaw = $.trim($('#uecRoomReleaseInput').val());
+            var releaseAt = 0;
+            if (!releaseNow && relRaw) {
+                var parsed = new Date(relRaw).getTime();
+                if (!isNaN(parsed)) {
+                    releaseAt = parsed;
+                }
+            }
+            $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn').prop('disabled', true);
+            window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(activeRoomTournamentId) + '/room', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    roomId: roomId,
+                    roomPassword: roomPassword,
+                    releaseAt: releaseAt,
+                    releaseNow: Boolean(releaseNow)
+                })
+            }).then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Failed to save room credentials.');
+                    }
+                    return body;
+                });
+            }).then(function (data) {
+                var d = (data && data.dispatch) || {};
+                var note = 'Room credentials saved cleanly.';
+                if (releaseNow || (releaseAt > 0 && releaseAt <= Date.now())) {
+                    if (d.sent > 0) {
+                        note = 'Room released & WhatsApp sent to ' + d.sent + ' squad(s).';
+                    } else if (d.unconfigured) {
+                        note = 'Room released to player dashboards (WhatsApp API unconfigured).';
+                    } else {
+                        note = 'Room released to eligible dashboards.';
+                    }
+                } else {
+                    note = 'Room credentials encrypted & scheduled for release.';
+                }
+                closeRoomModal();
+                notify(note);
+                loadOverview();
+            }).catch(function (err) {
+                notify((err && err.message) || 'Could not save room credentials.');
+            }).finally(function () {
+                $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn').prop('disabled', false);
+            });
+        }
+
+        $('#uecRoomModalClose').on('click', closeRoomModal);
+        $('#uecRoomModalBackdrop').on('click', function (e) {
+            if (e.target === this) {
+                closeRoomModal();
+            }
+        });
+        $('#uecRoomForm').on('submit', function (e) {
+            e.preventDefault();
+            submitRoomCredentials(false);
+        });
+        $('#uecRoomReleaseNowBtn').on('click', function () {
+            submitRoomCredentials(true);
+        });
+
         $('#uecBlogForm').on('submit', function (e) {
             e.preventDefault();
             var payload = {
@@ -881,6 +1026,226 @@ $(document).ready(function () {
                     notify('All chat messages cleared.');
                     loadOverview();
                 });
+        });
+
+        // --- OBS Stream Overlay Controller ---
+        var activeOverlayKey = 'default';
+        var currentOverlayRows = [];
+
+        function getOverlayUrl(key) {
+            var base = window.location.href.replace(/admin\.html.*$/i, 'overlay.html');
+            return base + '?t=' + encodeURIComponent(key || 'default');
+        }
+
+        function updateOverlayLinkUi(key) {
+            var url = getOverlayUrl(key);
+            $('#ovObsUrl').val(url);
+            $('#ovOpenLink').attr('href', url);
+            var $frame = $('#ovPreviewFrame');
+            if ($frame.length && $frame.attr('data-key') !== String(key)) {
+                $frame.attr({ src: url, 'data-key': String(key) });
+            }
+        }
+
+        function syncOverlayTournamentOptions(tournaments) {
+            var $sel = $('#ovTournamentSelect');
+            if (!$sel.length) {
+                return;
+            }
+            var prev = $sel.val() || activeOverlayKey || 'default';
+            $sel.empty().append($('<option>').val('default').text('Default Overlay'));
+            (tournaments || []).forEach(function (t) {
+                $sel.append($('<option>').val(String(t.id)).text((t.title || 'Tournament') + ' (' + (t.game || 'UEC') + ')'));
+            });
+            if ($sel.find('option[value="' + prev.replace(/"/g, '') + '"]').length) {
+                $sel.val(prev);
+            } else if (tournaments && tournaments.length) {
+                $sel.val(String(tournaments[0].id));
+            }
+            activeOverlayKey = $sel.val() || 'default';
+            updateOverlayLinkUi(activeOverlayKey);
+            loadOverlayState(activeOverlayKey);
+        }
+
+        function renderOverlayRowsEditor() {
+            var $wrap = $('#ovRowsList').empty();
+            if (!currentOverlayRows.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No squads on leaderboard yet. Click "Import Approved Squads" or "+ Add Squad".'));
+                return;
+            }
+            currentOverlayRows.forEach(function (r, idx) {
+                var kills = Number(r.kills || 0);
+                var place = Number(r.placePts || 0);
+                var total = r.totalPts != null ? Number(r.totalPts) : (kills + place);
+                var $row = $('<div>').addClass('uec-ov-edit-row');
+                var $rank = $('<span>').addClass('uec-ov-rank').text('#' + (idx + 1));
+                var $name = $('<input>')
+                    .attr({ type: 'text', maxlength: 48, placeholder: 'Squad Name' })
+                    .addClass('uec-admin-input uec-ov-name-inp')
+                    .val(r.teamName || '')
+                    .on('input', function () {
+                        r.teamName = $(this).val();
+                    });
+                var $kills = $('<input>')
+                    .attr({ type: 'number', min: 0, max: 999, title: 'Kills' })
+                    .addClass('uec-admin-input uec-ov-num-inp')
+                    .val(kills);
+                var $place = $('<input>')
+                    .attr({ type: 'number', min: 0, max: 999, title: 'Placement Pts' })
+                    .addClass('uec-admin-input uec-ov-num-inp')
+                    .val(place);
+                var $tot = $('<strong>').addClass('uec-ov-total').text(total + 'P');
+
+                function syncPts() {
+                    r.kills = Math.max(0, parseInt($kills.val(), 10) || 0);
+                    r.placePts = Math.max(0, parseInt($place.val(), 10) || 0);
+                    r.totalPts = r.kills + r.placePts;
+                    $tot.text(r.totalPts + 'P');
+                }
+                $kills.on('input', syncPts);
+                $place.on('input', syncPts);
+
+                var $del = $('<button>')
+                    .attr({ type: 'button', title: 'Remove team' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger')
+                    .css({ padding: '4px 9px' })
+                    .html('&times;')
+                    .on('click', function () {
+                        currentOverlayRows.splice(idx, 1);
+                        renderOverlayRowsEditor();
+                    });
+
+                $row.append(
+                    $rank,
+                    $name,
+                    $('<div>').addClass('uec-ov-field').append($('<span>').text('K'), $kills),
+                    $('<div>').addClass('uec-ov-field').append($('<span>').text('P'), $place),
+                    $tot,
+                    $del
+                );
+                $wrap.append($row);
+            });
+        }
+
+        function applyOverlayToForm(ov) {
+            if (!ov) {
+                return;
+            }
+            var activeScene = ov.scene || 'standings';
+            $('#ovScene').val(activeScene);
+            $('#ovQuickScenes [data-ov-scene]').removeClass('uec-admin-btn-primary');
+            $('#ovQuickScenes [data-ov-scene="' + activeScene + '"]').addClass('uec-admin-btn-primary');
+            $('#ovTheme').val(ov.theme || 'transparent');
+            $('#ovTitle').val(ov.title || 'ESPORTS CUP');
+            $('#ovSubtitle').val(ov.subtitle || 'STANDINGS');
+            $('#ovMatchLabel').val(ov.matchLabel || 'LIVE MATCH');
+            $('#ovGame').val(ov.game || 'BGMI');
+            $('#ovTicker').val(ov.ticker || 'UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV');
+            if (ov.countdownSeconds > 0) {
+                $('#ovCountdownMins').val(Math.max(1, Math.round(Number(ov.countdownSeconds) / 60)));
+            }
+            currentOverlayRows = Array.isArray(ov.rows) ? ov.rows.map(function (r) { return $.extend({}, r); }) : [];
+            renderOverlayRowsEditor();
+            var previewEl = document.getElementById('ovPreviewFrame');
+            if (previewEl && previewEl.contentWindow) {
+                try {
+                    previewEl.contentWindow.postMessage({ type: 'uec_overlay_preview', overlay: ov }, '*');
+                } catch (_err) {}
+            }
+        }
+
+        function loadOverlayState(key) {
+            if (!window.UECAuth) {
+                return;
+            }
+            window.UECAuth.apiFetch('/api/overlay/' + encodeURIComponent(key || 'default'))
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (data && data.overlay) {
+                        applyOverlayToForm(data.overlay);
+                    }
+                })
+                .catch(function () {});
+        }
+
+        function saveOverlayToObs() {
+            var scene = $('#ovScene').val() || 'standings';
+            var timerMins = Math.max(0, parseInt($('#ovCountdownMins').val(), 10) || 0);
+            var payload = {
+                title: $.trim($('#ovTitle').val()) || 'ESPORTS CUP',
+                subtitle: $.trim($('#ovSubtitle').val()) || 'STANDINGS',
+                matchLabel: $.trim($('#ovMatchLabel').val()) || 'LIVE MATCH',
+                game: $.trim($('#ovGame').val()) || 'BGMI',
+                scene: scene,
+                theme: $('#ovTheme').val() || 'transparent',
+                visible: scene !== 'hidden',
+                ticker: $.trim($('#ovTicker').val()),
+                countdownSeconds: scene === 'starting' ? timerMins * 60 : 0,
+                rows: currentOverlayRows
+                    .filter(function (r) { return $.trim(r.teamName || '').length > 0; })
+                    .map(function (r) {
+                        var k = Math.max(0, parseInt(r.kills, 10) || 0);
+                        var p = Math.max(0, parseInt(r.placePts, 10) || 0);
+                        return { teamName: $.trim(r.teamName), kills: k, placePts: p, totalPts: k + p, alive: 4 };
+                    })
+            };
+            $('#ovSaveBtn').prop('disabled', true).text('Pushing...');
+            window.UECAuth.apiFetch('/api/admin/overlay/' + encodeURIComponent(activeOverlayKey), {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                if (!r.ok) {
+                    throw new Error('Failed');
+                }
+                return r.json();
+            }).then(function (data) {
+                if (data && data.overlay) {
+                    applyOverlayToForm(data.overlay);
+                }
+                notify('OBS stream overlay updated live.');
+            }).catch(function () {
+                notify('Could not push overlay update.');
+            }).finally(function () {
+                $('#ovSaveBtn').prop('disabled', false).text('Save & Push Live');
+            });
+        }
+
+        $('#ovTournamentSelect').on('change', function () {
+            activeOverlayKey = $(this).val() || 'default';
+            updateOverlayLinkUi(activeOverlayKey);
+            loadOverlayState(activeOverlayKey);
+        });
+        $('#ovCopyUrlBtn').on('click', function () {
+            var val = $('#ovObsUrl').val();
+            if (navigator.clipboard && val) {
+                navigator.clipboard.writeText(val).then(function () {
+                    notify('OBS Browser Source URL copied.');
+                }).catch(function () {});
+            }
+        });
+        $('#ovAddRowBtn').on('click', function () {
+            currentOverlayRows.push({ teamName: 'NEW SQUAD', kills: 0, placePts: 0, totalPts: 0, alive: 4 });
+            renderOverlayRowsEditor();
+        });
+        $('#ovSyncSquadsBtn').on('click', function () {
+            window.UECAuth.apiFetch('/api/admin/overlay/' + encodeURIComponent(activeOverlayKey) + '/sync-squads', {
+                method: 'POST'
+            }).then(function (r) { return r.json(); }).then(function (data) {
+                if (data && data.overlay) {
+                    applyOverlayToForm(data.overlay);
+                    notify('Imported Approved squads to OBS leaderboard.');
+                }
+            }).catch(function () {
+                notify('Could not import squads.');
+            });
+        });
+        $('#ovSaveBtn').on('click', saveOverlayToObs);
+        $('#ovQuickScenes').on('click', '[data-ov-scene]', function () {
+            var targetScene = $(this).attr('data-ov-scene');
+            if (targetScene) {
+                $('#ovScene').val(targetScene);
+                saveOverlayToObs();
+            }
         });
 
         $('#uecAdminRefresh').on('click', loadOverview);

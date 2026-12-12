@@ -1,0 +1,1732 @@
+:root {
+  --obs-red: #fc0002;
+  --obs-black: #08090d;
+  --obs-white: #fdfdfd;
+  --obs-cyan: #58c4f6;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: "Barlow Condensed", "Poppins", Arial, sans-serif;
+  color: var(--obs-white);
+  -webkit-font-smoothing: antialiased;
+}
+
+.uec-obs-viewport {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: hidden;
+  background: transparent;
+}
+
+.uec-obs-stage {
+  width: 1920px;
+  height: 1080px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate3d(-50%, -50%, 0) scale(1);
+  transform-origin: center center;
+  overflow: hidden;
+  transition: opacity 0.35s ease;
+}
+
+.uec-obs-stage.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.obs-scene {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.uec-obs-stage.scene-standings .obs-standings,
+.uec-obs-stage.scene-hud .obs-hud,
+.uec-obs-stage.scene-winner .obs-winner,
+.uec-obs-stage.scene-starting .obs-starting,
+.uec-obs-stage.scene-paused .obs-paused,
+.uec-obs-stage.scene-brb .obs-brb,
+.uec-obs-stage.scene-ended .obs-ended {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* =========================================================
+   SCENE 1: STANDINGS BOARD (16:9 1920x1080 Pixel-Locked)
+   ========================================================= */
+.obs-standings {
+  width: 1920px;
+  height: 1080px;
+  position: relative;
+}
+
+.obs-standings-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.obs-bg-full {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(252, 0, 2, 0.34), transparent 52%),
+    radial-gradient(circle at 85% 84%, rgba(252, 0, 2, 0.22), transparent 52%),
+    linear-gradient(148deg, #2b0f26 0%, #150b19 52%, #0a0b11 100%);
+  overflow: hidden;
+}
+
+.obs-cyber-grid {
+  position: absolute;
+  inset: -120px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 54px 54px;
+  transform: perspective(640px) rotateX(16deg);
+  animation: obsGridScroll 12s linear infinite;
+}
+
+.theme-cup-violet .obs-bg-full {
+  background:
+    radial-gradient(circle at 22% 24%, rgba(236, 72, 153, 0.32), transparent 56%),
+    radial-gradient(circle at 84% 78%, rgba(168, 85, 247, 0.34), transparent 54%),
+    linear-gradient(150deg, #9d457d 0%, #5c2550 55%, #2a103c 100%);
+}
+
+.theme-transparent .obs-bg-full {
+  background: transparent;
+}
+
+.theme-transparent .obs-cyber-grid {
+  display: none;
+}
+
+.obs-light-streaks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.78;
+}
+
+.obs-light-streaks span {
+  position: absolute;
+  bottom: -220px;
+  width: 6px;
+  height: 130px;
+  border-radius: 999px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(248, 222, 255, 0.98), rgba(255, 255, 255, 0));
+  box-shadow: 0 0 18px rgba(240, 171, 252, 0.75);
+  will-change: transform, opacity;
+  animation: obsStreakRise 3.2s linear infinite;
+}
+
+.obs-light-streaks span:nth-child(1) { right: 36%; height: 105px; animation-duration: 2.9s; animation-delay: -0.7s; }
+.obs-light-streaks span:nth-child(2) { right: 14%; height: 165px; animation-duration: 3.6s; animation-delay: -1.9s; }
+.obs-light-streaks span:nth-child(3) { right: 27%; height: 95px; animation-duration: 2.5s; animation-delay: -1.2s; }
+.obs-light-streaks span:nth-child(4) { right: 7%; height: 140px; animation-duration: 3.1s; animation-delay: -2.4s; }
+.obs-light-streaks span:nth-child(5) { right: 11%; height: 155px; animation-duration: 4.0s; animation-delay: -0.3s; }
+.obs-light-streaks span:nth-child(6) { right: 31%; height: 115px; animation-duration: 3.3s; animation-delay: -2.1s; }
+.obs-light-streaks span:nth-child(7) { right: 4%; height: 170px; animation-duration: 4.2s; animation-delay: -3.1s; }
+.obs-light-streaks span:nth-child(8) { right: 21%; height: 100px; animation-duration: 2.7s; animation-delay: -1.5s; }
+.obs-light-streaks span:nth-child(9) { right: 40%; height: 120px; width: 4px; animation-duration: 3.4s; animation-delay: -2.7s; }
+.obs-light-streaks span:nth-child(10) { right: 18%; height: 145px; width: 5px; animation-duration: 2.8s; animation-delay: -0.9s; }
+.obs-light-streaks span:nth-child(11) { right: 24%; height: 160px; width: 4px; animation-duration: 3.9s; animation-delay: -3.5s; }
+.obs-light-streaks span:nth-child(12) { right: 9%; height: 110px; width: 5px; animation-duration: 2.6s; animation-delay: -1.7s; }
+
+/* Floating Arena Embers across whole canvas */
+.obs-embers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.obs-embers span {
+  position: absolute;
+  bottom: -24px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #fc0002 58%, transparent 100%);
+  box-shadow: 0 0 12px #fc0002;
+  animation: obsEmberFloat 7s ease-in infinite;
+}
+
+.obs-embers span:nth-child(1) { left: 8%; animation-duration: 6.2s; animation-delay: -1.1s; }
+.obs-embers span:nth-child(2) { left: 19%; width: 5px; height: 5px; animation-duration: 7.4s; animation-delay: -3.2s; }
+.obs-embers span:nth-child(3) { left: 32%; animation-duration: 5.8s; animation-delay: -4.4s; }
+.obs-embers span:nth-child(4) { left: 46%; width: 6px; height: 6px; animation-duration: 6.9s; animation-delay: -2.0s; }
+.obs-embers span:nth-child(5) { left: 55%; animation-duration: 8.1s; animation-delay: -5.5s; }
+.obs-embers span:nth-child(6) { left: 67%; width: 9px; height: 9px; animation-duration: 6.4s; animation-delay: -0.8s; }
+.obs-embers span:nth-child(7) { left: 74%; width: 5px; height: 5px; animation-duration: 5.5s; animation-delay: -2.7s; }
+.obs-embers span:nth-child(8) { left: 83%; animation-duration: 7.2s; animation-delay: -4.9s; }
+.obs-embers span:nth-child(9) { left: 91%; width: 6px; height: 6px; animation-duration: 6.6s; animation-delay: -1.6s; }
+.obs-embers span:nth-child(10) { left: 62%; width: 5px; height: 5px; animation-duration: 7.9s; animation-delay: -6.1s; }
+.obs-embers span:nth-child(11) { left: 39%; width: 8px; height: 8px; animation-duration: 6.1s; animation-delay: -3.9s; }
+.obs-embers span:nth-child(12) { left: 14%; width: 6px; height: 6px; animation-duration: 7.5s; animation-delay: -5.1s; }
+
+.obs-chevron-divider {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 3;
+  animation: obsChevronGlow 3.2s ease-in-out infinite;
+}
+
+.obs-chevron-laser {
+  opacity: 0.72;
+  animation: obsLaserSlide 2.6s ease-in-out infinite;
+}
+
+/* Centered Full 16:9 Standings Board */
+.obs-standings-board {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  z-index: 4;
+  padding: 58px 118px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.obs-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-bottom: 16px;
+  animation: obsSlideFadeDown 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.obs-brand-icon {
+  height: 76px;
+  width: auto;
+  display: block;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6));
+  animation: obsLogoBreathe 4.2s ease-in-out infinite;
+}
+
+.obs-brand-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.obs-match-chip {
+  background: var(--obs-red);
+  color: var(--obs-white);
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  padding: 5px 22px;
+  text-transform: uppercase;
+  transform: skewX(-16deg);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 24px rgba(252, 0, 2, 0.55);
+  animation: obsChipPulse 2.8s ease-in-out infinite;
+}
+
+.obs-match-chip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  left: -50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: obsLeaderShimmer 3.2s ease-in-out infinite;
+}
+
+.obs-game-chip {
+  background: rgba(8, 9, 13, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  color: var(--obs-white);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  padding: 4px 18px;
+  text-transform: uppercase;
+  transform: skewX(-16deg);
+}
+
+.obs-title-block {
+  margin-bottom: 30px;
+  position: relative;
+  overflow: hidden;
+  animation: obsSlideFadeDown 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.obs-title-block h1,
+.obs-title-block h2 {
+  margin: 0;
+  text-transform: uppercase;
+  font-family: "Barlow Condensed", "Poppins", sans-serif;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: 1.8px;
+  color: var(--obs-white);
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+  animation: obsTitleGlow 4s ease-in-out infinite;
+}
+
+.obs-title-block::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -35%;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: obsLeaderShimmer 5.2s ease-in-out infinite;
+}
+
+.obs-title-block h1 {
+  font-size: 98px;
+}
+
+.obs-title-block h2 {
+  font-size: 92px;
+  color: #f8fafc;
+}
+
+.obs-leaderboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
+
+.obs-leaderboard-list.is-compact {
+  gap: 10px;
+}
+
+.obs-leaderboard-list.is-compact .obs-row {
+  height: 58px;
+}
+
+.obs-leaderboard-list.is-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+
+.obs-row {
+  display: flex;
+  align-items: stretch;
+  height: 68px;
+  position: relative;
+  overflow: hidden;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.52));
+  animation:
+    obsRowEnter 0.55s cubic-bezier(0.16, 1, 0.3, 1) both,
+    obsRowWave 6s ease-in-out infinite;
+  animation-delay:
+    calc(var(--row-idx, 0) * 55ms),
+    calc(var(--row-idx, 0) * 280ms);
+}
+
+.obs-row::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--obs-red);
+  z-index: 3;
+  opacity: 0.45;
+  animation: obsBarBeat 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--row-idx, 0) * 140ms);
+}
+
+.obs-row.is-first::before {
+  width: 6px;
+  opacity: 1;
+}
+
+.obs-row::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -45%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: skewX(-24deg);
+  pointer-events: none;
+  z-index: 4;
+  animation: obsLeaderShimmer 5.5s ease-in-out infinite;
+  animation-delay: calc(var(--row-idx, 0) * 260ms);
+}
+
+.obs-row.is-first::after {
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+  animation-duration: 3.2s;
+  animation-delay: 0s;
+}
+
+.obs-row-main {
+  flex: 1;
+  background: linear-gradient(90deg, #07080c 0%, #0d1018 100%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 28px 0 18px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  margin-right: -13px;
+}
+
+.obs-row.is-first .obs-row-main {
+  background: linear-gradient(90deg, #17080d 0%, #0b0d14 78%);
+}
+
+.obs-row-rank {
+  width: 40px;
+  font-size: 27px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.48);
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.obs-row.is-first .obs-row-rank {
+  color: var(--obs-red);
+  text-shadow: 0 0 12px rgba(252, 0, 2, 0.7);
+}
+
+.obs-row-name {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--obs-white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.obs-row-kills {
+  margin-left: auto;
+  padding-right: 16px;
+  font-family: "Poppins", sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.68);
+  letter-spacing: 0.6px;
+  flex-shrink: 0;
+}
+
+.obs-row-score {
+  width: 146px;
+  background: var(--obs-red);
+  color: var(--obs-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 10px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%);
+  flex-shrink: 0;
+}
+
+.obs-row.is-first .obs-row-score {
+  animation: obsScorePulse 2.4s ease-in-out infinite;
+}
+
+.theme-cup-violet .obs-row-score {
+  background: var(--obs-cyan);
+  color: #060912;
+}
+
+.obs-row-empty {
+  background: rgba(8, 9, 13, 0.78);
+  border-left: 4px solid var(--obs-red);
+  padding: 20px 28px;
+  font-family: "Poppins", sans-serif;
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Right Showcase strictly positioned within x = 1140..1920 and y = 0..1028 (above ticker) */
+.obs-standings-right {
+  position: absolute;
+  left: 1140px;
+  right: 0;
+  top: 0;
+  bottom: 52px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 56px 36px 36px;
+}
+
+.obs-trophy-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.obs-trophy-stage::before {
+  content: "";
+  position: absolute;
+  top: 40px;
+  width: 470px;
+  height: 470px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(252, 0, 2, 0.34) 0%, rgba(168, 85, 247, 0.3) 48%, transparent 74%);
+  pointer-events: none;
+  z-index: -1;
+  animation: obsAuraPulse 3.6s ease-in-out infinite;
+}
+
+.obs-trophy-3d-wrap {
+  perspective: 1200px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.obs-trophy-ring {
+  position: absolute;
+  bottom: -20px;
+  width: 390px;
+  height: 390px;
+  border-radius: 50%;
+  border: 3px dashed rgba(252, 0, 2, 0.55);
+  box-shadow: 0 0 32px rgba(252, 0, 2, 0.45), inset 0 0 28px rgba(168, 85, 247, 0.38);
+  pointer-events: none;
+  animation: obsPedestalRingSpin 9s linear infinite;
+}
+
+.obs-trophy-img {
+  width: 460px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 30px 58px rgba(0, 0, 0, 0.78));
+  will-change: transform;
+  transform-style: preserve-3d;
+  animation: obsTrophyFloat 5.2s ease-in-out infinite;
+}
+
+.obs-leader-spotlight {
+  background: rgba(8, 9, 13, 0.9);
+  border-left: 5px solid var(--obs-red);
+  padding: 13px 28px;
+  text-align: center;
+  min-width: 380px;
+  max-width: 580px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  animation: obsSpotlightPulse 3s ease-in-out infinite;
+}
+
+.obs-leader-spotlight::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -40%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+  transform: skewX(-22deg);
+  animation: obsLeaderShimmer 4.2s ease-in-out infinite;
+}
+
+.obs-leader-spotlight span {
+  display: block;
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  color: var(--obs-red);
+  text-transform: uppercase;
+}
+
+.obs-leader-spotlight strong {
+  display: block;
+  font-size: 38px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--obs-white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.obs-bottom-ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52px;
+  z-index: 6;
+  background: rgba(8, 9, 13, 0.94);
+  border-top: 2px solid var(--obs-red);
+  display: flex;
+  align-items: center;
+  padding: 0 42px;
+  gap: 22px;
+}
+
+.obs-ticker-tag {
+  background: var(--obs-red);
+  color: var(--obs-white);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  padding: 2px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.obs-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: obsLiveDotPulse 1.1s ease-in-out infinite;
+}
+
+.obs-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  animation: obsRadarPing 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.obs-marquee {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.obs-marquee-track {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: obsTickerMarquee 26s linear infinite;
+}
+
+.obs-ticker-text {
+  font-family: "Poppins", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 1.4px;
+  color: #e2e8f0;
+  white-space: nowrap;
+  padding-right: 48px;
+}
+
+/* =========================================================
+   SCENE 2: TRANSPARENT IN-GAME HUD (16:9 1920x1080)
+   ========================================================= */
+.obs-hud {
+  width: 1920px;
+  height: 1080px;
+  background: transparent;
+}
+
+.hud-top-left {
+  position: absolute;
+  top: 34px;
+  left: 42px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(8, 10, 16, 0.9);
+  border-left: 5px solid var(--obs-red);
+  padding: 12px 22px 12px 18px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  animation: obsSlideFadeDown 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hud-logo {
+  height: 44px;
+  width: auto;
+  animation: obsLogoBreathe 4s ease-in-out infinite;
+}
+
+.hud-title-col {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.02;
+}
+
+.hud-title {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.hud-sub {
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #cbd5e1;
+  text-transform: uppercase;
+}
+
+.hud-live-pill {
+  background: var(--obs-red);
+  color: var(--obs-white);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  padding: 3px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 0 16px rgba(252, 0, 2, 0.55);
+}
+
+.hud-top-right {
+  position: absolute;
+  top: 34px;
+  right: 42px;
+  width: 400px;
+}
+
+.hud-ladder-head {
+  background: var(--obs-red);
+  color: var(--obs-white);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  padding: 6px 16px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+.hud-ladder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.hud-ladder-row {
+  display: flex;
+  align-items: stretch;
+  height: 40px;
+  animation: obsRowEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hud-ladder-name {
+  flex: 1;
+  background: rgba(8, 10, 16, 0.88);
+  padding: 0 18px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  margin-right: -8px;
+}
+
+.hud-ladder-name i {
+  font-style: normal;
+  color: var(--obs-red);
+  font-weight: 800;
+  width: 22px;
+}
+
+.hud-ladder-pts {
+  width: 90px;
+  background: #fdfdfd;
+  color: #080a10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 800;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+
+.hud-bottom-bar {
+  position: absolute;
+  left: 42px;
+  right: 42px;
+  bottom: 28px;
+  height: 46px;
+  background: rgba(8, 10, 16, 0.92);
+  border-left: 5px solid var(--obs-red);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 24px 0 0;
+}
+
+.hud-bar-tag {
+  background: var(--obs-red);
+  color: var(--obs-white);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  flex-shrink: 0;
+}
+
+.hud-bar-text {
+  font-family: "Poppins", sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  color: #e2e8f0;
+  white-space: nowrap;
+  padding-right: 48px;
+}
+
+/* =========================================================
+   SCENE 3: #1 WINNER SPOTLIGHT (16:9 1920x1080 Minimal)
+   ========================================================= */
+.obs-winner {
+  width: 1920px;
+  height: 1080px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.winner-card {
+  width: 1600px;
+  background: transparent;
+  border: none;
+  padding: 20px;
+  text-align: center;
+  position: relative;
+  z-index: 3;
+}
+
+.winner-cup-3d {
+  width: 210px;
+  height: auto;
+  display: block;
+  margin: 0 auto 22px;
+  filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 28px rgba(252, 0, 2, 0.25));
+  will-change: transform;
+  animation: obsTrophyFloat 4.8s ease-in-out infinite;
+}
+
+.winner-kicker {
+  font-family: "Poppins", sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 4.8px;
+  color: rgba(253, 253, 253, 0.62);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.winner-team {
+  margin: 0;
+  font-size: 136px;
+  font-weight: 800;
+  line-height: 0.94;
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  color: #fdfdfd;
+  text-shadow: 0 10px 36px rgba(0, 0, 0, 0.78);
+  animation: obsSlideFadeDown 0.75s cubic-bezier(0.22, 1, 0.36, 1) both, obsTitleGlow 4.5s ease-in-out infinite;
+}
+
+.winner-stats {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 88px;
+  margin-top: 6px;
+}
+
+.winner-stats > div {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: 120px;
+}
+
+.winner-stats span {
+  display: block;
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.8px;
+  color: rgba(253, 253, 253, 0.54);
+  margin-bottom: 6px;
+}
+
+.winner-stats strong {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fdfdfd;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 8px 28px rgba(0, 0, 0, 0.75);
+}
+
+.winner-stats > div.is-total span {
+  color: rgba(252, 0, 2, 0.88);
+}
+
+.winner-stats > div.is-total strong {
+  color: #fc0002;
+  text-shadow: 0 8px 28px rgba(252, 0, 2, 0.35);
+}
+
+/* =========================================================
+   SCENES 4-7: STARTING SOON / PAUSED / BRB / ENDED
+   ========================================================= */
+.obs-status-scene {
+  width: 1920px;
+  height: 1080px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.obs-status-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.obs-stage-photo {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  object-fit: cover;
+  display: block;
+  will-change: transform;
+  animation: obsStageZoom 16s ease-in-out infinite;
+}
+
+.obs-stage-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(7, 9, 14, 0.36) 0%, rgba(7, 9, 14, 0.72) 100%);
+}
+
+.obs-smoke-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 46%, #180509 0%, #09060a 52%, #040407 100%);
+  overflow: hidden;
+}
+
+.obs-smoke-wisp {
+  position: absolute;
+  border-radius: 48% 52% 62% 38% / 54% 40% 60% 46%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.obs-smoke-wisp.wisp-1 {
+  left: -18%;
+  top: -8%;
+  width: 1500px;
+  height: 920px;
+  background: radial-gradient(ellipse at center, rgba(252, 0, 2, 0.25) 0%, rgba(153, 27, 27, 0.14) 46%, transparent 74%);
+  filter: blur(110px);
+  animation: obsSmokeDriftA 24s ease-in-out infinite;
+}
+
+.obs-smoke-wisp.wisp-2 {
+  right: -18%;
+  bottom: -18%;
+  width: 1620px;
+  height: 960px;
+  background: radial-gradient(ellipse at center, rgba(220, 38, 38, 0.23) 0%, rgba(127, 29, 29, 0.12) 48%, transparent 75%);
+  filter: blur(125px);
+  animation: obsSmokeDriftB 30s ease-in-out infinite;
+}
+
+.obs-smoke-wisp.wisp-3 {
+  left: 6%;
+  bottom: -24%;
+  width: 1760px;
+  height: 760px;
+  background: radial-gradient(ellipse at center, rgba(252, 0, 2, 0.19) 0%, rgba(185, 28, 28, 0.08) 52%, transparent 76%);
+  filter: blur(130px);
+  animation: obsSmokePulse 18s ease-in-out infinite;
+}
+
+.obs-smoke-wisp.wisp-4 {
+  left: 22%;
+  top: 12%;
+  width: 1120px;
+  height: 760px;
+  background: radial-gradient(ellipse at center, rgba(4, 4, 8, 0.68) 0%, rgba(4, 4, 8, 0.25) 48%, transparent 74%);
+  filter: blur(95px);
+  animation: obsSmokeShadow 22s ease-in-out infinite;
+}
+
+.obs-smoke-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, transparent 32%, rgba(3, 4, 7, 0.82) 100%);
+  pointer-events: none;
+}
+
+.is-backdrop-scene .obs-embers {
+  opacity: 0.42;
+}
+
+@keyframes obsSmokeDriftA {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(160px, 70px, 0) scale(1.12) rotate(10deg);
+    opacity: 1;
+  }
+}
+
+@keyframes obsSmokeDriftB {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translate3d(-170px, -85px, 0) scale(1.14) rotate(-9deg);
+    opacity: 1;
+  }
+}
+
+@keyframes obsSmokePulse {
+  0%,
+  100% {
+    transform: translate3d(-40px, 0, 0) scaleX(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(55px, -45px, 0) scaleX(1.08);
+    opacity: 0.96;
+  }
+}
+
+@keyframes obsSmokeShadow {
+  0%,
+  100% {
+    transform: translate3d(-90px, 35px, 0) rotate(-6deg);
+  }
+  50% {
+    transform: translate3d(110px, -40px, 0) rotate(8deg);
+  }
+}
+
+.status-slate-card.is-open-stage {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  animation: none;
+  overflow: visible;
+}
+
+.status-slate-card.is-open-stage::after {
+  display: none;
+}
+
+.status-slate-card.is-starting-hero {
+  width: 1760px;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.status-slate-card.is-starting-hero .status-orbit-ring {
+  top: 50%;
+  left: 50%;
+  width: 760px;
+  height: 760px;
+  margin-left: -380px;
+  margin-top: -380px;
+}
+
+.status-slate-card.is-starting-hero .status-orbit-ring.is-inner {
+  top: 50%;
+  width: 560px;
+  height: 560px;
+  margin-left: -280px;
+  margin-top: -280px;
+}
+
+@keyframes obsStageZoom {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.status-slate-card {
+  position: relative;
+  z-index: 3;
+  width: 1120px;
+  padding: 58px 68px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(252, 0, 2, 0.24), transparent 60%),
+    linear-gradient(168deg, rgba(16, 18, 28, 0.94) 0%, rgba(8, 9, 14, 0.96) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-top: 6px solid var(--obs-red);
+  overflow: hidden;
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.78);
+  animation: obsSpotlightPulse 3s ease-in-out infinite;
+}
+
+.status-slate-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -45%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
+  transform: skewX(-24deg);
+  pointer-events: none;
+  animation: obsLeaderShimmer 4.5s ease-in-out infinite;
+}
+
+.status-orbit-ring {
+  position: absolute;
+  top: -155px;
+  left: 50%;
+  width: 600px;
+  height: 600px;
+  margin-left: -300px;
+  border-radius: 50%;
+  border: 2px dashed rgba(252, 0, 2, 0.34);
+  box-shadow: 0 0 42px rgba(252, 0, 2, 0.22);
+  pointer-events: none;
+  animation: obsRaysSpin 20s linear infinite;
+}
+
+.status-orbit-ring.is-inner {
+  top: -85px;
+  width: 460px;
+  height: 460px;
+  margin-left: -230px;
+  border: 2px solid transparent;
+  border-top-color: rgba(255, 255, 255, 0.42);
+  border-right-color: rgba(252, 0, 2, 0.72);
+  animation: obsRaysSpinReverse 11s linear infinite;
+}
+
+.obs-spot-beam {
+  position: absolute;
+  top: -120px;
+  width: 420px;
+  height: 1400px;
+  background: linear-gradient(180deg, rgba(252, 0, 2, 0.28) 0%, rgba(252, 0, 2, 0.04) 65%, transparent 100%);
+  filter: blur(22px);
+  transform-origin: top center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.obs-spot-beam.is-left {
+  left: 16%;
+  animation: obsBeamSwingLeft 7.5s ease-in-out infinite;
+}
+
+.obs-spot-beam.is-right {
+  right: 16%;
+  animation: obsBeamSwingRight 8.2s ease-in-out infinite;
+}
+
+.obs-holo-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 110px;
+  top: -120px;
+  background: linear-gradient(to bottom, transparent, rgba(252, 0, 2, 0.14), rgba(255, 255, 255, 0.08), transparent);
+  pointer-events: none;
+  z-index: 2;
+  animation: obsHoloScan 4.8s linear infinite;
+}
+
+.status-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 18px;
+  position: relative;
+  z-index: 2;
+}
+
+.status-logo {
+  height: 56px;
+  width: auto;
+  animation: obsLogoBreathe 4s ease-in-out infinite;
+}
+
+.status-kicker {
+  font-family: "Poppins", sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 3.4px;
+  color: var(--obs-red);
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  position: relative;
+  z-index: 2;
+}
+
+.status-heading {
+  margin: 0 0 22px;
+  font-size: 108px;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: 2.5px;
+  text-transform: uppercase;
+  color: var(--obs-white);
+  text-shadow: 0 8px 32px rgba(0, 0, 0, 0.65);
+  position: relative;
+  z-index: 2;
+}
+
+.status-countdown-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 48px;
+  margin-bottom: 24px;
+  background: rgba(252, 0, 2, 0.14);
+  border: 1px solid rgba(252, 0, 2, 0.55);
+  transform: skewX(-10deg);
+  position: relative;
+  z-index: 2;
+}
+
+.status-timer-lbl {
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2.6px;
+  color: #fca5a5;
+  transform: skewX(10deg);
+}
+
+.status-countdown {
+  font-size: 84px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 4px;
+  color: var(--obs-white);
+  transform: skewX(10deg);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-heading.is-hero-starting {
+  font-size: 134px;
+  line-height: 0.96;
+  letter-spacing: 5px;
+  white-space: nowrap;
+  margin: 0;
+  color: #fdfdfd;
+  text-shadow: 0 10px 36px rgba(0, 0, 0, 0.78);
+  animation: obsSlideFadeDown 0.75s cubic-bezier(0.22, 1, 0.36, 1) both, obsTitleGlow 4.5s ease-in-out infinite;
+}
+
+.status-heading.is-hero-starting.is-outro-title {
+  font-size: 126px;
+}
+
+.status-min-logo {
+  height: 210px;
+  width: auto;
+  margin-bottom: 34px;
+  opacity: 0.98;
+  filter: drop-shadow(0 16px 42px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 28px rgba(252, 0, 2, 0.28));
+  animation: obsLogoBreathe 4.5s ease-in-out infinite;
+}
+
+.status-min-rule {
+  width: 92px;
+  height: 3px;
+  background: #fc0002;
+  margin: 24px auto 22px;
+  border-radius: 2px;
+  box-shadow: 0 0 16px rgba(252, 0, 2, 0.65);
+  animation: obsBarBeat 3s ease-in-out infinite;
+}
+
+.status-min-timer {
+  display: block;
+  font-size: 124px;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: 6px;
+  color: #fdfdfd;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 10px 36px rgba(0, 0, 0, 0.8);
+}
+
+.status-sub-msg.is-min-sub {
+  margin-bottom: 0;
+  font-size: 22px;
+  letter-spacing: 3px;
+  color: rgba(253, 253, 253, 0.78);
+}
+
+.status-pause-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  animation: obsLogoBreathe 1.8s ease-in-out infinite;
+}
+
+.status-pause-glyph span {
+  display: block;
+  width: 18px;
+  height: 54px;
+  background: var(--obs-red);
+  box-shadow: 0 0 22px rgba(252, 0, 2, 0.65);
+  transform: skewX(-10deg);
+}
+
+.status-sub-msg {
+  font-family: "Poppins", sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
+  color: #e2e8f0;
+  text-transform: uppercase;
+  margin-bottom: 24px;
+}
+
+.status-eq-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  margin-bottom: 20px;
+}
+
+.status-eq-bars i {
+  display: block;
+  width: 8px;
+  height: 12px;
+  background: var(--obs-red);
+  border-radius: 2px;
+  animation: obsEqBounce 1.1s ease-in-out infinite;
+}
+
+.status-eq-bars i:nth-child(1) { animation-delay: 0s; animation-duration: 0.9s; }
+.status-eq-bars i:nth-child(2) { animation-delay: 0.12s; animation-duration: 1.15s; }
+.status-eq-bars i:nth-child(3) { animation-delay: 0.24s; animation-duration: 0.85s; }
+.status-eq-bars i:nth-child(4) { animation-delay: 0.36s; animation-duration: 1.25s; }
+.status-eq-bars i:nth-child(5) { animation-delay: 0.48s; animation-duration: 0.95s; }
+.status-eq-bars i:nth-child(6) { animation-delay: 0.18s; animation-duration: 1.1s; }
+.status-eq-bars i:nth-child(7) { animation-delay: 0.3s; animation-duration: 0.88s; }
+.status-eq-bars i:nth-child(8) { animation-delay: 0.42s; animation-duration: 1.2s; }
+.status-eq-bars i:nth-child(9) { animation-delay: 0.08s; animation-duration: 1.05s; }
+.status-eq-bars i:nth-child(10) { animation-delay: 0.22s; animation-duration: 0.92s; }
+.status-eq-bars i:nth-child(11) { animation-delay: 0.34s; animation-duration: 1.18s; }
+.status-eq-bars i:nth-child(12) { animation-delay: 0.52s; animation-duration: 0.96s; }
+
+.status-mini-leaders {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.status-mini-pill {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 4px solid var(--obs-red);
+  padding: 10px 22px;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.status-mini-pill span {
+  color: var(--obs-red);
+  margin-left: 10px;
+}
+
+.status-ticker-line {
+  font-family: "Poppins", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 2.2px;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+
+@keyframes obsEqBounce {
+  0%,
+  100% {
+    height: 10px;
+    opacity: 0.45;
+  }
+  50% {
+    height: 34px;
+    opacity: 1;
+  }
+}
+
+/* =========================================================
+   HEAVY CONTINUOUS 60FPS BROADCAST KEYFRAMES
+   ========================================================= */
+@keyframes obsGridScroll {
+  0% {
+    background-position: 0 0, 0 0;
+  }
+  100% {
+    background-position: 48px 48px, 48px 48px;
+  }
+}
+
+@keyframes obsRaysSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes obsStreakRise {
+  0% {
+    transform: translate3d(-140px, 0, 0) rotate(22deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(420px, -1320px, 0) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes obsEmberFloat {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(45px, -1120px, 0) scale(1.25);
+    opacity: 0;
+  }
+}
+
+@keyframes obsTrophyFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateY(-12deg) rotateZ(-1.2deg);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) rotateY(12deg) rotateZ(1.2deg);
+  }
+}
+
+@keyframes obsPedestalRingSpin {
+  0% {
+    transform: rotateX(74deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(74deg) rotateZ(360deg);
+  }
+}
+
+@keyframes obsAuraPulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+}
+
+@keyframes obsChevronGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 22px rgba(252, 0, 2, 0.5));
+  }
+  50% {
+    filter: drop-shadow(0 0 46px rgba(252, 0, 2, 0.95));
+  }
+}
+
+@keyframes obsLaserSlide {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes obsSlideFadeDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -24px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes obsLogoBreathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes obsRowEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(-64px, 0, 0) skewX(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg);
+  }
+}
+
+@keyframes obsRowWave {
+  0%,
+  18%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  9% {
+    transform: translate3d(8px, 0, 0);
+  }
+}
+
+@keyframes obsBarBeat {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes obsLeaderShimmer {
+  0%,
+  55% {
+    left: -45%;
+    opacity: 0;
+  }
+  68% {
+    opacity: 1;
+  }
+  100% {
+    left: 125%;
+    opacity: 0;
+  }
+}
+
+@keyframes obsScorePulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 rgba(255, 255, 255, 0);
+  }
+  50% {
+    box-shadow: inset 0 0 24px rgba(255, 255, 255, 0.35);
+  }
+}
+
+@keyframes obsSpotlightPulse {
+  0%,
+  100% {
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  }
+  50% {
+    box-shadow: 0 16px 46px rgba(252, 0, 2, 0.38);
+  }
+}
+
+@keyframes obsLiveDotPulse {
+  0%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+@keyframes obsTickerMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes obsRaysSpinReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes obsBeamSwingLeft {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+    opacity: 0.55;
+  }
+  50% {
+    transform: rotate(14deg);
+    opacity: 0.95;
+  }
+}
+
+@keyframes obsBeamSwingRight {
+  0%,
+  100% {
+    transform: rotate(16deg);
+    opacity: 0.55;
+  }
+  50% {
+    transform: rotate(-14deg);
+    opacity: 0.95;
+  }
+}
+
+@keyframes obsHoloScan {
+  0% {
+    top: -120px;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    top: 1120px;
+    opacity: 0;
+  }
+}
+
+@keyframes obsTitleGlow {
+  0%,
+  100% {
+    text-shadow: 0 8px 28px rgba(0, 0, 0, 0.72), 0 0 18px rgba(252, 0, 2, 0.15);
+  }
+  50% {
+    text-shadow: 0 8px 30px rgba(0, 0, 0, 0.72), 0 0 38px rgba(252, 0, 2, 0.52);
+  }
+}
+
+@keyframes obsChipPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 16px rgba(252, 0, 2, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(252, 0, 2, 0.9);
+  }
+}
+
+@keyframes obsRadarPing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}

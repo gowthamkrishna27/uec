@@ -142,17 +142,28 @@ class SQLiteStore:
                     entry_fee TEXT NOT NULL DEFAULT '',
                     qr_code_url TEXT NOT NULL DEFAULT '',
                     max_slots INTEGER NOT NULL DEFAULT 0,
+                    room_id_enc TEXT NOT NULL DEFAULT '',
+                    room_password_enc TEXT NOT NULL DEFAULT '',
+                    room_release_at INTEGER NOT NULL DEFAULT 0,
+                    room_updated_at INTEGER NOT NULL DEFAULT 0,
+                    room_released_at INTEGER NOT NULL DEFAULT 0,
                     created_at INTEGER NOT NULL
                 )
                 """
             )
             t_cols = {row[1] for row in conn.execute("PRAGMA table_info(tournaments)").fetchall()}
-            if "max_slots" not in t_cols:
-                conn.execute("ALTER TABLE tournaments ADD COLUMN max_slots INTEGER NOT NULL DEFAULT 0")
-            if "entry_fee" not in t_cols:
-                conn.execute("ALTER TABLE tournaments ADD COLUMN entry_fee TEXT NOT NULL DEFAULT ''")
-            if "qr_code_url" not in t_cols:
-                conn.execute("ALTER TABLE tournaments ADD COLUMN qr_code_url TEXT NOT NULL DEFAULT ''")
+            for col_name, col_def in (
+                ("max_slots", "INTEGER NOT NULL DEFAULT 0"),
+                ("entry_fee", "TEXT NOT NULL DEFAULT ''"),
+                ("qr_code_url", "TEXT NOT NULL DEFAULT ''"),
+                ("room_id_enc", "TEXT NOT NULL DEFAULT ''"),
+                ("room_password_enc", "TEXT NOT NULL DEFAULT ''"),
+                ("room_release_at", "INTEGER NOT NULL DEFAULT 0"),
+                ("room_updated_at", "INTEGER NOT NULL DEFAULT 0"),
+                ("room_released_at", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if col_name not in t_cols:
+                    conn.execute(f"ALTER TABLE tournaments ADD COLUMN {col_name} {col_def}")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS tournament_registrations (
@@ -174,6 +185,8 @@ class SQLiteStore:
                     razorpay_payment_id TEXT NOT NULL DEFAULT '',
                     amount_paise INTEGER NOT NULL DEFAULT 0,
                     status TEXT NOT NULL DEFAULT 'Pending',
+                    room_notified_at INTEGER NOT NULL DEFAULT 0,
+                    room_notify_error TEXT NOT NULL DEFAULT '',
                     created_at INTEGER NOT NULL,
                     UNIQUE(tournament_id, uid)
                 )
@@ -186,6 +199,8 @@ class SQLiteStore:
                 ("razorpay_order_id", "TEXT NOT NULL DEFAULT ''"),
                 ("razorpay_payment_id", "TEXT NOT NULL DEFAULT ''"),
                 ("amount_paise", "INTEGER NOT NULL DEFAULT 0"),
+                ("room_notified_at", "INTEGER NOT NULL DEFAULT 0"),
+                ("room_notify_error", "TEXT NOT NULL DEFAULT ''"),
             ):
                 if col_name not in r_cols:
                     conn.execute(f"ALTER TABLE tournament_registrations ADD COLUMN {col_name} {col_def}")
@@ -222,6 +237,15 @@ class SQLiteStore:
                     bio TEXT NOT NULL DEFAULT '',
                     icon TEXT NOT NULL DEFAULT 'fas fa-gamepad',
                     created_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tournament_overlays (
+                    overlay_key TEXT PRIMARY KEY,
+                    payload_json TEXT NOT NULL,
+                    updated_at INTEGER NOT NULL
                 )
                 """
             )
@@ -391,7 +415,8 @@ class SQLiteStore:
             rows = conn.execute(
                 """
                 SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
-                       t.entry_fee, t.qr_code_url, t.max_slots, t.created_at,
+                       t.entry_fee, t.qr_code_url, t.max_slots, t.room_id_enc, t.room_password_enc,
+                       t.room_release_at, t.room_released_at, t.created_at,
                        COALESCE(SUM(CASE WHEN r.status != 'Rejected' THEN 1 ELSE 0 END), 0) AS reg_count
                 FROM tournaments t
                 LEFT JOIN tournament_registrations r ON r.tournament_id = t.id
@@ -413,6 +438,9 @@ class SQLiteStore:
                 "maxSlots": int(r["max_slots"] or 0),
                 "registrationCount": int(r["reg_count"] or 0),
                 "reservedCount": holds_map.get(int(r["id"]), 0),
+                "hasRoomCredentials": bool(r["room_id_enc"] and r["room_password_enc"]),
+                "roomReleaseAt": int(r["room_release_at"] or 0),
+                "roomReleasedAt": int(r["room_released_at"] or 0),
                 "createdAt": r["created_at"],
             }
             for r in rows
@@ -428,7 +456,8 @@ class SQLiteStore:
             r = conn.execute(
                 """
                 SELECT t.id, t.title, t.game, t.schedule, t.status, t.prize, t.register_url,
-                       t.entry_fee, t.qr_code_url, t.max_slots, t.created_at,
+                       t.entry_fee, t.qr_code_url, t.max_slots, t.room_id_enc, t.room_password_enc,
+                       t.room_release_at, t.room_released_at, t.created_at,
                        COALESCE(SUM(CASE WHEN r.status != 'Rejected' THEN 1 ELSE 0 END), 0) AS reg_count
                 FROM tournaments t
                 LEFT JOIN tournament_registrations r ON r.tournament_id = t.id
@@ -452,6 +481,9 @@ class SQLiteStore:
             "maxSlots": int(r["max_slots"] or 0),
             "registrationCount": int(r["reg_count"] or 0),
             "reservedCount": holds_map.get(tid, 0),
+            "hasRoomCredentials": bool(r["room_id_enc"] and r["room_password_enc"]),
+            "roomReleaseAt": int(r["room_release_at"] or 0),
+            "roomReleasedAt": int(r["room_released_at"] or 0),
             "createdAt": r["created_at"],
         }
 
@@ -492,8 +524,134 @@ class SQLiteStore:
             "maxSlots": slots,
             "registrationCount": 0,
             "reservedCount": 0,
+            "hasRoomCredentials": False,
+            "roomReleaseAt": 0,
+            "roomReleasedAt": 0,
             "createdAt": now,
         }
+
+    def set_tournament_room_credentials(
+        self,
+        tournament_id: str,
+        room_id_enc: str,
+        room_password_enc: str,
+        release_at_ms: int,
+        reset_notifications: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        if not tournament_id.isdigit():
+            return None
+        tid = int(tournament_id)
+        now = int(time.time() * 1000)
+        rel_at = max(0, int(release_at_ms or 0))
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE tournaments
+                SET room_id_enc = ?, room_password_enc = ?, room_release_at = ?,
+                    room_updated_at = ?, room_released_at = CASE WHEN ? = 1 THEN 0 ELSE room_released_at END
+                WHERE id = ?
+                """,
+                (room_id_enc, room_password_enc, rel_at, now, 1 if reset_notifications else 0, tid),
+            )
+            if cur.rowcount == 0:
+                return None
+            if reset_notifications:
+                conn.execute(
+                    "UPDATE tournament_registrations SET room_notified_at = 0, room_notify_error = '' WHERE tournament_id = ?",
+                    (tid,),
+                )
+            conn.commit()
+        return self.get_tournament_room_secret(tournament_id)
+
+    def get_tournament_room_secret(self, tournament_id: str) -> Optional[Dict[str, Any]]:
+        if not tournament_id.isdigit():
+            return None
+        with self._connect() as conn:
+            r = conn.execute(
+                """
+                SELECT id, title, game, schedule, status, room_id_enc, room_password_enc,
+                       room_release_at, room_updated_at, room_released_at
+                FROM tournaments WHERE id = ?
+                """,
+                (int(tournament_id),),
+            ).fetchone()
+        if not r:
+            return None
+        return {
+            "id": str(r["id"]),
+            "title": r["title"],
+            "game": r["game"],
+            "schedule": r["schedule"],
+            "status": r["status"],
+            "roomIdEnc": r["room_id_enc"],
+            "roomPasswordEnc": r["room_password_enc"],
+            "roomReleaseAt": int(r["room_release_at"] or 0),
+            "roomUpdatedAt": int(r["room_updated_at"] or 0),
+            "roomReleasedAt": int(r["room_released_at"] or 0),
+        }
+
+    def list_tournament_room_secrets(self) -> Dict[str, Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, title, game, schedule, status, room_id_enc, room_password_enc,
+                       room_release_at, room_updated_at, room_released_at
+                FROM tournaments
+                """
+            ).fetchall()
+        return {
+            str(r["id"]): {
+                "id": str(r["id"]),
+                "title": r["title"],
+                "game": r["game"],
+                "schedule": r["schedule"],
+                "status": r["status"],
+                "roomIdEnc": r["room_id_enc"],
+                "roomPasswordEnc": r["room_password_enc"],
+                "roomReleaseAt": int(r["room_release_at"] or 0),
+                "roomUpdatedAt": int(r["room_updated_at"] or 0),
+                "roomReleasedAt": int(r["room_released_at"] or 0),
+            }
+            for r in rows
+        }
+
+    def list_tournaments_due_for_room_release(self, now_ms: int) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, title, game, schedule, status, room_id_enc, room_password_enc,
+                       room_release_at, room_updated_at, room_released_at
+                FROM tournaments
+                WHERE room_id_enc != '' AND room_password_enc != ''
+                  AND room_release_at > 0 AND room_release_at <= ?
+                """,
+                (int(now_ms),),
+            ).fetchall()
+        return [
+            {
+                "id": str(r["id"]),
+                "title": r["title"],
+                "game": r["game"],
+                "schedule": r["schedule"],
+                "status": r["status"],
+                "roomIdEnc": r["room_id_enc"],
+                "roomPasswordEnc": r["room_password_enc"],
+                "roomReleaseAt": int(r["room_release_at"] or 0),
+                "roomUpdatedAt": int(r["room_updated_at"] or 0),
+                "roomReleasedAt": int(r["room_released_at"] or 0),
+            }
+            for r in rows
+        ]
+
+    def mark_tournament_room_released(self, tournament_id: str, released_at_ms: int) -> None:
+        if not tournament_id.isdigit():
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE tournaments SET room_released_at = ? WHERE id = ? AND room_released_at = 0",
+                (int(released_at_ms), int(tournament_id)),
+            )
+            conn.commit()
 
     def update_tournament_status(self, tournament_id: str, status_label: str) -> bool:
         if not tournament_id.isdigit():
@@ -512,6 +670,7 @@ class SQLiteStore:
         with self._connect() as conn:
             conn.execute("DELETE FROM slot_holds WHERE tournament_id = ?", (int(tournament_id),))
             conn.execute("DELETE FROM tournament_registrations WHERE tournament_id = ?", (int(tournament_id),))
+            conn.execute("DELETE FROM tournament_overlays WHERE overlay_key = ?", (str(tournament_id),))
             cur = conn.execute("DELETE FROM tournaments WHERE id = ?", (int(tournament_id),))
             conn.commit()
         return cur.rowcount > 0
@@ -587,7 +746,8 @@ class SQLiteStore:
     _REG_SELECT = (
         "id, tournament_id, tournament_title, game, uid, user_name, user_email, "
         "team_name, captain_ign, in_game_id, squad_players, contact, payment_ref, "
-        "payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, created_at"
+        "payment_status, razorpay_order_id, razorpay_payment_id, amount_paise, status, "
+        "room_notified_at, room_notify_error, created_at"
     )
 
     def _row_to_registration(self, r: sqlite3.Row) -> Dict[str, Any]:
@@ -610,8 +770,20 @@ class SQLiteStore:
             "razorpayPaymentId": r["razorpay_payment_id"],
             "amountPaise": int(r["amount_paise"] or 0),
             "status": r["status"],
+            "roomNotifiedAt": int(r["room_notified_at"] or 0),
+            "roomNotifyError": r["room_notify_error"] or "",
             "createdAt": r["created_at"],
         }
+
+    def get_registration_by_id(self, reg_id: str) -> Optional[Dict[str, Any]]:
+        if not reg_id.isdigit():
+            return None
+        with self._connect() as conn:
+            r = conn.execute(
+                f"SELECT {self._REG_SELECT} FROM tournament_registrations WHERE id = ?",
+                (int(reg_id),),
+            ).fetchone()
+        return self._row_to_registration(r) if r else None
 
     def get_user_registration(self, tournament_id: str, uid: str) -> Optional[Dict[str, Any]]:
         if not tournament_id.isdigit():
@@ -738,8 +910,38 @@ class SQLiteStore:
             "razorpayPaymentId": razorpay_payment_id,
             "amountPaise": amt,
             "status": status_label,
+            "roomNotifiedAt": 0,
+            "roomNotifyError": "",
             "createdAt": now,
         }
+
+    def list_registrations_for_room_dispatch(
+        self, tournament_id: str, only_unnotified: bool = True
+    ) -> List[Dict[str, Any]]:
+        if not tournament_id.isdigit():
+            return []
+        query = (
+            f"SELECT {self._REG_SELECT} FROM tournament_registrations "
+            "WHERE tournament_id = ? AND status = 'Approved'"
+        )
+        if only_unnotified:
+            query += " AND room_notified_at = 0"
+        query += " ORDER BY id ASC"
+        with self._connect() as conn:
+            rows = conn.execute(query, (int(tournament_id),)).fetchall()
+        return [self._row_to_registration(r) for r in rows]
+
+    def mark_registration_room_notification(
+        self, reg_id: str, notified_at_ms: int, error: str = ""
+    ) -> None:
+        if not reg_id.isdigit():
+            return
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE tournament_registrations SET room_notified_at = ?, room_notify_error = ? WHERE id = ?",
+                (max(0, int(notified_at_ms or 0)), (error or "")[:240], int(reg_id)),
+            )
+            conn.commit()
 
     def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
         with self._connect() as conn:
@@ -886,6 +1088,56 @@ class SQLiteStore:
             cur = conn.execute("DELETE FROM team_members WHERE id = ?", (int(member_id),))
             conn.commit()
         return cur.rowcount > 0
+
+    def get_overlay_state(self, overlay_key: str) -> Dict[str, Any]:
+        key = str(overlay_key or "default").strip() or "default"
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json, updated_at FROM tournament_overlays WHERE overlay_key = ?",
+                (key,),
+            ).fetchone()
+        if row:
+            try:
+                parsed = json.loads(row["payload_json"])
+                if isinstance(parsed, dict):
+                    parsed["updatedAt"] = int(row["updated_at"] or parsed.get("updatedAt") or 0)
+                    return parsed
+            except (TypeError, ValueError):
+                pass
+        return {
+            "tournamentId": key,
+            "title": "ESPORTS CUP",
+            "subtitle": "STANDINGS",
+            "matchLabel": "LIVE MATCH",
+            "game": "BGMI",
+            "scene": "standings",
+            "theme": "transparent",
+            "visible": True,
+            "ticker": "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV",
+            "countdownSeconds": 300,
+            "countdownEndsAt": 0,
+            "rows": [],
+            "updatedAt": 0,
+        }
+
+    def set_overlay_state(self, overlay_key: str, state_data: Dict[str, Any]) -> Dict[str, Any]:
+        key = str(overlay_key or "default").strip() or "default"
+        now = int(time.time() * 1000)
+        payload = {**state_data, "tournamentId": key, "updatedAt": now}
+        encoded = json.dumps(payload, ensure_ascii=False)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO tournament_overlays (overlay_key, payload_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(overlay_key) DO UPDATE SET
+                    payload_json = excluded.payload_json,
+                    updated_at = excluded.updated_at
+                """,
+                (key, encoded, now),
+            )
+            conn.commit()
+        return payload
 
     def get_stats(self) -> Dict[str, int]:
         with self._connect() as conn:

@@ -100,6 +100,29 @@ class Settings:
             os.getenv("UEC_RAZORPAY_KEY_SECRET") or os.getenv("RAZORPAY_KEY_SECRET") or ""
         ).strip()
 
+        self.room_encryption_key: str = os.getenv("UEC_ROOM_ENCRYPTION_KEY", "").strip()
+        self.whatsapp_access_token: str = (
+            os.getenv("UEC_WHATSAPP_ACCESS_TOKEN") or os.getenv("WHATSAPP_ACCESS_TOKEN") or ""
+        ).strip()
+        self.whatsapp_phone_number_id: str = (
+            os.getenv("UEC_WHATSAPP_PHONE_NUMBER_ID") or os.getenv("WHATSAPP_PHONE_NUMBER_ID") or ""
+        ).strip()
+        self.whatsapp_template_name: str = (
+            os.getenv("UEC_WHATSAPP_TEMPLATE_NAME") or os.getenv("WHATSAPP_TEMPLATE_NAME") or ""
+        ).strip()
+        self.whatsapp_template_lang: str = (
+            os.getenv("UEC_WHATSAPP_TEMPLATE_LANG") or os.getenv("WHATSAPP_TEMPLATE_LANG") or "en"
+        ).strip() or "en"
+        self.whatsapp_default_country_code: str = (
+            os.getenv("UEC_WHATSAPP_DEFAULT_COUNTRY_CODE") or "91"
+        ).strip().lstrip("+") or "91"
+        self.whatsapp_webhook_url: str = (
+            os.getenv("UEC_WHATSAPP_WEBHOOK_URL") or os.getenv("WHATSAPP_WEBHOOK_URL") or ""
+        ).strip()
+        self.whatsapp_webhook_secret: str = (
+            os.getenv("UEC_WHATSAPP_WEBHOOK_SECRET") or os.getenv("WHATSAPP_WEBHOOK_SECRET") or ""
+        ).strip()
+
     @property
     def firebase_config(self) -> Dict[str, str]:
         return {
@@ -118,6 +141,14 @@ class Settings:
     @property
     def razorpay_enabled(self) -> bool:
         return bool(self.razorpay_key_id and self.razorpay_key_secret)
+
+    @property
+    def whatsapp_meta_enabled(self) -> bool:
+        return bool(self.whatsapp_access_token and self.whatsapp_phone_number_id)
+
+    @property
+    def whatsapp_enabled(self) -> bool:
+        return bool(self.whatsapp_meta_enabled or self.whatsapp_webhook_url)
 
 
 settings = Settings()

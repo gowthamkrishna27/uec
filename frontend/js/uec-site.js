@@ -61,6 +61,7 @@
     var cachedTournaments = [];
     var myRegistrationsByTournament = {};
     var activeModalTournamentId = null;
+    var roomReleaseTimer = null;
 
     function regStatusClass(status) {
         var s = (status || 'Pending').toLowerCase();
@@ -563,6 +564,43 @@
             subParts.push('Entry ' + (t.entryFee || 'Free'));
             subParts.push(statusText);
 
+            function formatReleaseTime(ms) {
+                var d = new Date(Number(ms || 0));
+                if (isNaN(d.getTime())) {
+                    return '';
+                }
+                return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            }
+
+            var roomCreds = existing.roomCredentials || null;
+            var roomPending = existing.roomReleasePending || null;
+
+            var $grid = $('<div>').addClass('uec-min-grid').append(
+                makePassCell('Team', existing.teamName || '—'),
+                makePassCell('Captain IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')),
+                makePassCell('WhatsApp', existing.contact || '—'),
+                makePassCell('Payment ID', payId)
+            );
+            if (roomCreds && roomCreds.roomId) {
+                $grid.append(
+                    $('<div>').addClass('uec-min-cell is-room').append(
+                        $('<span>').addClass('uec-min-lbl is-room').text('Room ID'),
+                        $('<strong>').addClass('uec-min-val').text(roomCreds.roomId)
+                    ),
+                    $('<div>').addClass('uec-min-cell is-room').append(
+                        $('<span>').addClass('uec-min-lbl is-room').text('Password'),
+                        $('<strong>').addClass('uec-min-val').text(roomCreds.roomPassword || '—')
+                    )
+                );
+            } else if (roomPending && roomPending.releaseAt) {
+                $grid.append(
+                    makePassCell('Room Details', 'Unlocks ' + formatReleaseTime(roomPending.releaseAt), true)
+                );
+            }
+            if (existing.squadPlayers) {
+                $grid.append(makePassCell('Teammates', existing.squadPlayers, true));
+            }
+
             var $topHalf = $('<div>').addClass('uec-min-top').append(
                 $('<div>').addClass('uec-min-head').append(
                     $('<div>').addClass('uec-min-brand').append(
@@ -579,13 +617,7 @@
                     $('<h4>').addClass('uec-min-title').text(t.title || 'Tournament'),
                     $('<div>').addClass('uec-min-sub').text(subParts.join(' · '))
                 ),
-                $('<div>').addClass('uec-min-grid').append(
-                    makePassCell('Team', existing.teamName || '—'),
-                    makePassCell('Captain IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')),
-                    makePassCell('WhatsApp', existing.contact || '—'),
-                    makePassCell('Payment ID', payId),
-                    existing.squadPlayers ? makePassCell('Teammates', existing.squadPlayers, true) : null
-                )
+                $grid
             );
 
             var $stub = $('<div>').addClass('uec-min-stub').append(
@@ -628,14 +660,20 @@
                     var innerX = pad + 22;
                     var innerW = cardW - 44;
 
-                    var gridItems = [
-                        ['TEAM', existing.teamName || '—'],
-                        ['CAPTAIN IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')],
-                        ['WHATSAPP', existing.contact || '—'],
-                        ['PAYMENT ID', payId]
+                    var gridRows = [
+                        { pair: [['TEAM', existing.teamName || '—'], ['CAPTAIN IGN', (existing.captainIgn || '—') + (existing.inGameId ? ' · ' + existing.inGameId : '')]] },
+                        { pair: [['WHATSAPP', existing.contact || '—'], ['PAYMENT ID', payId]] }
                     ];
+                    if (roomCreds && roomCreds.roomId) {
+                        gridRows.push({
+                            pair: [
+                                ['ROOM ID', roomCreds.roomId, '#fc0002'],
+                                ['PASSWORD', roomCreds.roomPassword || '—', '#fc0002']
+                            ]
+                        });
+                    }
                     if (existing.squadPlayers) {
-                        gridItems.push(['TEAMMATES', existing.squadPlayers]);
+                        gridRows.push({ full: ['TEAMMATES', existing.squadPlayers] });
                     }
 
                     var measureCanvas = document.createElement('canvas');
@@ -663,19 +701,21 @@
                     var titleLines = wrapLines(mctx, t.title || 'Tournament', '700 23px Poppins, Arial, sans-serif', innerW);
                     var subLines = wrapLines(mctx, subParts.join(' · '), '500 11.5px Poppins, Arial, sans-serif', innerW);
                     var colW = (innerW - 16) / 2;
-                    var row1H = 16 + Math.max(
-                        wrapLines(mctx, gridItems[0][1], '600 13px Poppins, Arial, sans-serif', colW).length,
-                        wrapLines(mctx, gridItems[1][1], '600 13px Poppins, Arial, sans-serif', colW).length
-                    ) * 17;
-                    var row2H = 16 + Math.max(
-                        wrapLines(mctx, gridItems[2][1], '600 13px Poppins, Arial, sans-serif', colW).length,
-                        wrapLines(mctx, gridItems[3][1], '600 13px Poppins, Arial, sans-serif', colW).length
-                    ) * 17;
-                    var row3H = gridItems[4]
-                        ? (16 + wrapLines(mctx, gridItems[4][1], '600 13px Poppins, Arial, sans-serif', innerW).length * 17 + 12)
-                        : 0;
+                    var totalGridH = 0;
+                    for (var gi = 0; gi < gridRows.length; gi++) {
+                        var gr = gridRows[gi];
+                        if (gr.pair) {
+                            gr.h = 16 + Math.max(
+                                wrapLines(mctx, gr.pair[0][1], '600 13px Poppins, Arial, sans-serif', colW).length,
+                                wrapLines(mctx, gr.pair[1][1], '600 13px Poppins, Arial, sans-serif', colW).length
+                            ) * 17;
+                        } else {
+                            gr.h = 16 + wrapLines(mctx, gr.full[1], '600 13px Poppins, Arial, sans-serif', innerW).length * 17;
+                        }
+                        totalGridH += gr.h + (gi < gridRows.length - 1 ? 12 : 0);
+                    }
 
-                    var topHalfH = 20 + 34 + 12 + 102 + 12 + 16 + (titleLines.length * 26) + (subLines.length * 16) + 14 + 14 + row1H + 12 + row2H + row3H + 18;
+                    var topHalfH = 20 + 34 + 12 + 102 + 12 + 16 + (titleLines.length * 26) + (subLines.length * 16) + 14 + 14 + totalGridH + 18;
                     var dividerY = pad + topHalfH;
                     var stubH = 114;
                     var cardH = topHalfH + 2 + stubH;
@@ -795,11 +835,11 @@
                     ctx.stroke();
                     curY += 16;
 
-                    // 2x2 Grid
-                    function drawCell(cx, cy, label, value, w) {
+                    // Dynamic 2-column & optional full-width rows
+                    function drawCell(cx, cy, label, value, w, labelColor) {
                         ctx.textAlign = 'center';
-                        ctx.fillStyle = '#7d8699';
-                        ctx.font = '500 10px Poppins, Arial, sans-serif';
+                        ctx.fillStyle = labelColor || '#7d8699';
+                        ctx.font = (labelColor ? '700 ' : '500 ') + '10px Poppins, Arial, sans-serif';
                         ctx.fillText(label, cx, cy + 5);
                         ctx.fillStyle = '#fdfdfd';
                         ctx.font = '600 13px Poppins, Arial, sans-serif';
@@ -811,16 +851,15 @@
 
                     var c1X = innerX + colW / 2;
                     var c2X = innerX + colW + 16 + colW / 2;
-                    drawCell(c1X, curY, gridItems[0][0], gridItems[0][1], colW);
-                    drawCell(c2X, curY, gridItems[1][0], gridItems[1][1], colW);
-                    curY += row1H + 12;
-
-                    drawCell(c1X, curY, gridItems[2][0], gridItems[2][1], colW);
-                    drawCell(c2X, curY, gridItems[3][0], gridItems[3][1], colW);
-                    curY += row2H + (gridItems[4] ? 12 : 0);
-
-                    if (gridItems[4]) {
-                        drawCell(pad + cardW / 2, curY, gridItems[4][0], gridItems[4][1], innerW);
+                    for (var ri = 0; ri < gridRows.length; ri++) {
+                        var rowObj = gridRows[ri];
+                        if (rowObj.pair) {
+                            drawCell(c1X, curY, rowObj.pair[0][0], rowObj.pair[0][1], colW, rowObj.pair[0][2]);
+                            drawCell(c2X, curY, rowObj.pair[1][0], rowObj.pair[1][1], colW, rowObj.pair[1][2]);
+                        } else {
+                            drawCell(pad + cardW / 2, curY, rowObj.full[0], rowObj.full[1], innerW, rowObj.full[2]);
+                        }
+                        curY += rowObj.h + (ri < gridRows.length - 1 ? 12 : 0);
                     }
 
                     // Stub Section
@@ -1008,6 +1047,31 @@
 
             var $footer = $('<div>').addClass('mt-auto pt-3 d-flex align-items-center justify-content-between flex-wrap').css('gap', '10px');
             var existing = myRegistrationsByTournament[String(t.id)] || null;
+            if (existing && existing.roomCredentials && existing.roomCredentials.roomId) {
+                $body.append(
+                    $('<div>').addClass('uec-card-room-box').append(
+                        $('<div>').addClass('uec-card-room-head').text('CUSTOM ROOM CREDENTIALS'),
+                        $('<div>').addClass('uec-card-room-vals').append(
+                            $('<div>').append($('<span>').text('Room ID'), $('<strong>').text(existing.roomCredentials.roomId)),
+                            $('<div>').append($('<span>').text('Password'), $('<strong>').text(existing.roomCredentials.roomPassword || '—'))
+                        )
+                    )
+                );
+            } else if (existing && existing.roomReleasePending && existing.roomReleasePending.releaseAt) {
+                var unlockAtStr = new Date(Number(existing.roomReleasePending.releaseAt)).toLocaleString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                $body.append(
+                    $('<div>').addClass('uec-card-room-note').text('Room ID & Password unlock at ' + unlockAtStr + ' (WhatsApp + Dashboard)')
+                );
+            } else if (existing && existing.status !== 'Approved') {
+                $body.append(
+                    $('<div>').addClass('uec-card-room-note').text('Room ID & Password unlock once your entry payment is verified.')
+                );
+            }
             var href = safeUrl(t.registerUrl);
             var statusLower = (t.status || '').toLowerCase();
             var maxSlots = Number(t.maxSlots || 0);
@@ -1093,9 +1157,26 @@
             .then(function (r) { return r.ok ? r.json() : { registrations: [] }; })
             .then(function (data) {
                 myRegistrationsByTournament = {};
+                if (roomReleaseTimer) {
+                    clearTimeout(roomReleaseTimer);
+                    roomReleaseTimer = null;
+                }
+                var earliestReleaseAt = 0;
+                var nowMs = Date.now();
                 (data.registrations || []).forEach(function (reg) {
                     myRegistrationsByTournament[String(reg.tournamentId)] = reg;
+                    if (reg.roomReleasePending && reg.roomReleasePending.releaseAt) {
+                        var relAt = Number(reg.roomReleasePending.releaseAt);
+                        if (relAt > nowMs && (!earliestReleaseAt || relAt < earliestReleaseAt)) {
+                            earliestReleaseAt = relAt;
+                        }
+                    }
                 });
+                if (earliestReleaseAt > nowMs && (earliestReleaseAt - nowMs) <= 6 * 60 * 60 * 1000) {
+                    roomReleaseTimer = setTimeout(function () {
+                        fetchMyRegistrations();
+                    }, (earliestReleaseAt - nowMs) + 1200);
+                }
                 renderAllTournaments(false);
                 if (activeModalTournamentId) {
                     renderRegistrationModalBody();

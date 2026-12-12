@@ -75,6 +75,11 @@
                 <span class="uec-nav-count" id="uecNavCountTeam">0</span>
             </button>
 
+            <div class="uec-admin-nav-group mt-3">BROADCAST</div>
+            <button type="button" class="uec-admin-nav-btn" data-tab="overlay">
+                <i class="fas fa-broadcast-tower"></i><span>Stream Overlay</span>
+            </button>
+
             <div class="uec-admin-nav-group mt-3">COMMUNITY</div>
             <button type="button" class="uec-admin-nav-btn" data-tab="moderation">
                 <i class="fas fa-shield-alt"></i><span>Members &amp; Chat</span>
@@ -560,7 +565,172 @@
                     </div>
                 </div>
             </section>
+
+            <!-- Tab: OBS Stream Overlay -->
+            <section class="uec-admin-tab" id="tab-overlay">
+                <div class="row">
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head flex-wrap">
+                                <h4>OBS Browser Source &amp; Scene Control</h4>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                    <button type="button" id="ovSyncSquadsBtn" class="uec-admin-btn">
+                                        <i class="fas fa-sync mr-1"></i>Import Approved Squads
+                                    </button>
+                                    <button type="button" id="ovSaveBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                        Save &amp; Push Live
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-5 mb-3">
+                                    <label class="uec-admin-label">Tournament Source</label>
+                                    <select id="ovTournamentSelect" class="uec-admin-input">
+                                        <option value="default">Default Overlay</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-7 mb-3">
+                                    <label class="uec-admin-label">OBS Studio Browser Source URL (1920 &times; 1080)</label>
+                                    <div class="d-flex" style="gap: 8px;">
+                                        <input type="text" id="ovObsUrl" class="uec-admin-input" readonly>
+                                        <button type="button" id="ovCopyUrlBtn" class="uec-admin-btn" style="flex-shrink: 0;">Copy</button>
+                                        <a id="ovOpenLink" href="overlay.html" target="_blank" rel="noopener noreferrer" class="uec-admin-btn" style="flex-shrink: 0;">Open</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="uec-admin-label">1-Click Live Scene Switcher</label>
+                                <div class="d-flex flex-wrap" id="ovQuickScenes" style="gap: 6px;">
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="starting">Starting Soon</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="standings">Standings</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="hud">Live HUD</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="paused">Paused</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="brb">BRB</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="winner">Winner</button>
+                                    <button type="button" class="uec-admin-btn" data-ov-scene="ended">Outro</button>
+                                    <button type="button" class="uec-admin-btn uec-admin-btn-danger" data-ov-scene="hidden">Hide</button>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-sm-6 col-md-3 mb-3">
+                                    <label class="uec-admin-label">Active Scene</label>
+                                    <select id="ovScene" class="uec-admin-input">
+                                        <option value="standings">Standings Board</option>
+                                        <option value="starting">Stream Starting Soon</option>
+                                        <option value="paused">Stream Paused</option>
+                                        <option value="brb">Be Right Back</option>
+                                        <option value="hud">Live In-Game HUD</option>
+                                        <option value="winner">#1 Winner Banner</option>
+                                        <option value="ended">Stream Ended / Outro</option>
+                                        <option value="hidden">Hide Overlay</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-6 col-md-3 mb-3">
+                                    <label class="uec-admin-label">Backdrop Theme</label>
+                                    <select id="ovTheme" class="uec-admin-input">
+                                        <option value="transparent" selected>Transparent (Over Game)</option>
+                                        <option value="uec-stage">UEC Crimson Stage</option>
+                                        <option value="cup-violet">Cup Violet &amp; Cyan</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-6 col-md-3 mb-3">
+                                    <label class="uec-admin-label">Header Line 1</label>
+                                    <input type="text" id="ovTitle" class="uec-admin-input" value="ESPORTS CUP">
+                                </div>
+                                <div class="col-sm-6 col-md-3 mb-3">
+                                    <label class="uec-admin-label">Header Line 2</label>
+                                    <input type="text" id="ovSubtitle" class="uec-admin-input" value="STANDINGS">
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-sm-3 mb-3">
+                                    <label class="uec-admin-label">Match Chip</label>
+                                    <input type="text" id="ovMatchLabel" class="uec-admin-input" value="MATCH 1 · ERANGEL">
+                                </div>
+                                <div class="col-sm-2 mb-3">
+                                    <label class="uec-admin-label">Game Tag</label>
+                                    <input type="text" id="ovGame" class="uec-admin-input" value="BGMI">
+                                </div>
+                                <div class="col-sm-2 mb-3">
+                                    <label class="uec-admin-label">Timer (Min)</label>
+                                    <input type="number" id="ovCountdownMins" class="uec-admin-input" min="0" max="120" value="5">
+                                </div>
+                                <div class="col-sm-5 mb-3">
+                                    <label class="uec-admin-label">Bottom Ticker Text</label>
+                                    <input type="text" id="ovTicker" class="uec-admin-input" value="UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV">
+                                </div>
+                            </div>
+
+                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                                <h4>Leaderboard Standings</h4>
+                                <button type="button" id="ovAddRowBtn" class="uec-admin-btn">
+                                    + Add Squad
+                                </button>
+                            </div>
+                            <div id="ovRowsList" class="uec-ov-rows-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Live OBS Output Preview</h4>
+                            </div>
+                            <div class="uec-ov-preview-wrap">
+                                <iframe id="ovPreviewFrame" title="UEC OBS Overlay Preview" src="about:blank"></iframe>
+                            </div>
+                            <p class="mt-3 mb-0" style="font-size: 12px; color: #8b94a7; line-height: 1.55;">
+                                <strong>OBS Setup:</strong> Add a <strong>Browser</strong> source &rarr; paste the URL above &rarr; set Width <strong>1920</strong>, Height <strong>1080</strong>. Updates push live via WebSocket without refreshing OBS.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </main>
+    </div>
+
+    <!-- Room Credentials Modal -->
+    <div id="uecRoomModalBackdrop" class="uec-reg-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uecRoomModalTitle">
+        <div class="uec-reg-modal is-compact" style="max-width: 480px;">
+            <div class="uec-reg-modal-head">
+                <div>
+                    <div class="uec-reg-modal-kicker">ENCRYPTED STORAGE · WHATSAPP AUTO-RELEASE</div>
+                    <h3 id="uecRoomModalTitle">Room Credentials</h3>
+                    <div class="uec-reg-head-meta" id="uecRoomModalSub"></div>
+                </div>
+                <button type="button" class="uec-reg-modal-close" id="uecRoomModalClose" aria-label="Close room modal">&times;</button>
+            </div>
+            <div class="uec-reg-modal-body">
+                <form id="uecRoomForm">
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label class="uec-admin-label" for="uecRoomIdInput">Room ID *</label>
+                            <input type="text" id="uecRoomIdInput" class="uec-admin-input" maxlength="80" placeholder="e.g. 84920144" required>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label class="uec-admin-label" for="uecRoomPassInput">Password *</label>
+                            <input type="text" id="uecRoomPassInput" class="uec-admin-input" maxlength="80" placeholder="e.g. UEC2026" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="uec-admin-label" for="uecRoomReleaseInput">Scheduled Release Time</label>
+                        <input type="datetime-local" id="uecRoomReleaseInput" class="uec-admin-input">
+                        <small style="display: block; color: #8b94a7; margin-top: 4px; font-size: 11px;">
+                            At this time, eligible Approved squads automatically receive WhatsApp details and see them on their dashboard. Leave blank or click Release Now to send immediately.
+                        </small>
+                    </div>
+                    <div id="uecRoomWaNote" class="mb-3" style="font-size: 11.5px; color: #94a3b8;"></div>
+                    <div class="uec-reg-actions">
+                        <button type="submit" id="uecRoomSaveBtn" class="uec-admin-btn">Save Schedule</button>
+                        <button type="button" id="uecRoomReleaseNowBtn" class="uec-admin-btn uec-admin-btn-primary">Save &amp; Release Now</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <script src="js/jquery-1.12.1.min.js"></script>

@@ -216,6 +216,9 @@ class FirestoreStore:
                     "maxSlots": int(d.get("maxSlots", 0) or 0),
                     "registrationCount": reg_counts.get(doc.id, 0),
                     "reservedCount": hold_counts.get(doc.id, 0),
+                    "hasRoomCredentials": bool(d.get("roomIdEnc") and d.get("roomPasswordEnc")),
+                    "roomReleaseAt": int(d.get("roomReleaseAt", 0) or 0),
+                    "roomReleasedAt": int(d.get("roomReleasedAt", 0) or 0),
                     "createdAt": d.get("createdAt", 0),
                 }
             )
@@ -265,6 +268,9 @@ class FirestoreStore:
             "maxSlots": int(d.get("maxSlots", 0) or 0),
             "registrationCount": reg_count,
             "reservedCount": hold_count,
+            "hasRoomCredentials": bool(d.get("roomIdEnc") and d.get("roomPasswordEnc")),
+            "roomReleaseAt": int(d.get("roomReleaseAt", 0) or 0),
+            "roomReleasedAt": int(d.get("roomReleasedAt", 0) or 0),
             "createdAt": d.get("createdAt", 0),
         }
 
@@ -292,10 +298,94 @@ class FirestoreStore:
             "entryFee": entry_fee,
             "qrCodeUrl": qr_code_url,
             "maxSlots": slots,
+            "roomIdEnc": "",
+            "roomPasswordEnc": "",
+            "roomReleaseAt": 0,
+            "roomUpdatedAt": 0,
+            "roomReleasedAt": 0,
             "createdAt": now,
         }
         _, doc_ref = self.client.collection("tournaments").add(payload)
-        return {"id": doc_ref.id, **payload, "registrationCount": 0, "reservedCount": 0}
+        public_payload = {k: v for k, v in payload.items() if k not in ("roomIdEnc", "roomPasswordEnc", "roomUpdatedAt")}
+        return {
+            "id": doc_ref.id,
+            **public_payload,
+            "hasRoomCredentials": False,
+            "registrationCount": 0,
+            "reservedCount": 0,
+        }
+
+    def set_tournament_room_credentials(
+        self,
+        tournament_id: str,
+        room_id_enc: str,
+        room_password_enc: str,
+        release_at_ms: int,
+        reset_notifications: bool = True,
+    ) -> Optional[Dict[str, Any]]:
+        ref = self.client.collection("tournaments").document(tournament_id)
+        if not ref.get().exists:
+            return None
+        now = int(time.time() * 1000)
+        updates: Dict[str, Any] = {
+            "roomIdEnc": room_id_enc,
+            "roomPasswordEnc": room_password_enc,
+            "roomReleaseAt": max(0, int(release_at_ms or 0)),
+            "roomUpdatedAt": now,
+        }
+        if reset_notifications:
+            updates["roomReleasedAt"] = 0
+        ref.update(updates)
+        if reset_notifications:
+            reg_docs = (
+                self.client.collection("tournament_registrations")
+                .where("tournamentId", "==", tournament_id)
+                .stream()
+            )
+            for reg_doc in reg_docs:
+                reg_doc.reference.update({"roomNotifiedAt": 0, "roomNotifyError": ""})
+        return self.get_tournament_room_secret(tournament_id)
+
+    def _serialize_room_secret(self, doc_id: str, d: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "id": doc_id,
+            "title": d.get("title", ""),
+            "game": d.get("game", ""),
+            "schedule": d.get("schedule", ""),
+            "status": d.get("status", "Upcoming"),
+            "roomIdEnc": d.get("roomIdEnc", ""),
+            "roomPasswordEnc": d.get("roomPasswordEnc", ""),
+            "roomReleaseAt": int(d.get("roomReleaseAt", 0) or 0),
+            "roomUpdatedAt": int(d.get("roomUpdatedAt", 0) or 0),
+            "roomReleasedAt": int(d.get("roomReleasedAt", 0) or 0),
+        }
+
+    def get_tournament_room_secret(self, tournament_id: str) -> Optional[Dict[str, Any]]:
+        snap = self.client.collection("tournaments").document(tournament_id).get()
+        if not snap.exists:
+            return None
+        return self._serialize_room_secret(snap.id, snap.to_dict() or {})
+
+    def list_tournament_room_secrets(self) -> Dict[str, Dict[str, Any]]:
+        docs = self.client.collection("tournaments").stream()
+        return {doc.id: self._serialize_room_secret(doc.id, doc.to_dict() or {}) for doc in docs}
+
+    def list_tournaments_due_for_room_release(self, now_ms: int) -> List[Dict[str, Any]]:
+        due: List[Dict[str, Any]] = []
+        for secret in self.list_tournament_room_secrets().values():
+            rel_at = int(secret.get("roomReleaseAt", 0) or 0)
+            if secret.get("roomIdEnc") and secret.get("roomPasswordEnc") and 0 < rel_at <= now_ms:
+                due.append(secret)
+        return due
+
+    def mark_tournament_room_released(self, tournament_id: str, released_at_ms: int) -> None:
+        ref = self.client.collection("tournaments").document(tournament_id)
+        snap = ref.get()
+        if not snap.exists:
+            return
+        d = snap.to_dict() or {}
+        if int(d.get("roomReleasedAt", 0) or 0) == 0:
+            ref.update({"roomReleasedAt": int(released_at_ms)})
 
     def update_tournament_status(self, tournament_id: str, status_label: str) -> bool:
         ref = self.client.collection("tournaments").document(tournament_id)
@@ -322,6 +412,7 @@ class FirestoreStore:
         )
         for hold_doc in hold_docs:
             hold_doc.reference.delete()
+        self.client.collection("tournament_overlays").document(str(tournament_id)).delete()
         ref.delete()
         return True
 
@@ -415,8 +506,16 @@ class FirestoreStore:
             "razorpayPaymentId": d.get("razorpayPaymentId", ""),
             "amountPaise": int(d.get("amountPaise", 0) or 0),
             "status": d.get("status", "Pending"),
+            "roomNotifiedAt": int(d.get("roomNotifiedAt", 0) or 0),
+            "roomNotifyError": d.get("roomNotifyError", ""),
             "createdAt": d.get("createdAt", 0),
         }
+
+    def get_registration_by_id(self, reg_id: str) -> Optional[Dict[str, Any]]:
+        snap = self.client.collection("tournament_registrations").document(reg_id).get()
+        if not snap.exists:
+            return None
+        return self._serialize_registration(snap.id, snap.to_dict() or {})
 
     def get_user_registration(self, tournament_id: str, uid: str) -> Optional[Dict[str, Any]]:
         doc_id = f"{tournament_id}_{uid}"
@@ -466,6 +565,8 @@ class FirestoreStore:
             "razorpayPaymentId": razorpay_payment_id,
             "amountPaise": amt,
             "status": status_label,
+            "roomNotifiedAt": 0,
+            "roomNotifyError": "",
             "createdAt": now,
         }
         t_ref = self.client.collection("tournaments").document(tournament_id)
@@ -524,6 +625,38 @@ class FirestoreStore:
 
         _txn_register(txn)
         return {"id": doc_id, **payload}
+
+    def list_registrations_for_room_dispatch(
+        self, tournament_id: str, only_unnotified: bool = True
+    ) -> List[Dict[str, Any]]:
+        docs = (
+            self.client.collection("tournament_registrations")
+            .where("tournamentId", "==", str(tournament_id))
+            .stream()
+        )
+        items: List[Dict[str, Any]] = []
+        for doc in docs:
+            item = self._serialize_registration(doc.id, doc.to_dict() or {})
+            if item.get("status") != "Approved":
+                continue
+            if only_unnotified and int(item.get("roomNotifiedAt", 0) or 0) > 0:
+                continue
+            items.append(item)
+        items.sort(key=lambda x: x.get("createdAt", 0))
+        return items
+
+    def mark_registration_room_notification(
+        self, reg_id: str, notified_at_ms: int, error: str = ""
+    ) -> None:
+        ref = self.client.collection("tournament_registrations").document(reg_id)
+        if not ref.get().exists:
+            return
+        ref.update(
+            {
+                "roomNotifiedAt": max(0, int(notified_at_ms or 0)),
+                "roomNotifyError": (error or "")[:240],
+            }
+        )
 
     def list_user_registrations(self, uid: str) -> List[Dict[str, Any]]:
         docs = self.client.collection("tournament_registrations").where("uid", "==", uid).stream()
@@ -655,6 +788,36 @@ class FirestoreStore:
             return False
         ref.delete()
         return True
+
+    def get_overlay_state(self, overlay_key: str) -> Dict[str, Any]:
+        key = str(overlay_key or "default").strip() or "default"
+        snap = self.client.collection("tournament_overlays").document(key).get()
+        if snap.exists:
+            data = snap.to_dict() or {}
+            if isinstance(data, dict):
+                return data
+        return {
+            "tournamentId": key,
+            "title": "ESPORTS CUP",
+            "subtitle": "STANDINGS",
+            "matchLabel": "LIVE MATCH",
+            "game": "BGMI",
+            "scene": "standings",
+            "theme": "transparent",
+            "visible": True,
+            "ticker": "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV",
+            "countdownSeconds": 300,
+            "countdownEndsAt": 0,
+            "rows": [],
+            "updatedAt": 0,
+        }
+
+    def set_overlay_state(self, overlay_key: str, state_data: Dict[str, Any]) -> Dict[str, Any]:
+        key = str(overlay_key or "default").strip() or "default"
+        now = int(time.time() * 1000)
+        payload = {**state_data, "tournamentId": key, "updatedAt": now}
+        self.client.collection("tournament_overlays").document(key).set(payload)
+        return payload
 
     def get_stats(self) -> Dict[str, int]:
         members = self.list_members(limit=1000)
