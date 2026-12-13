@@ -303,6 +303,45 @@
         </section>
         <!--::about_us part end::-->
 
+        <!-- Public Live Broadcast, Schedule & VOD Archive -->
+        <section id="uecBroadcastSection" class="uec-broadcast-section d-none">
+            <div class="container">
+                <div id="uecLivePlayerBlock" class="d-none">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 12px;">
+                        <div class="d-flex align-items-center" style="gap: 12px;">
+                            <span class="uec-live-badge"><i class="fas fa-circle"></i> LIVE NOW</span>
+                            <h2 class="text-white mb-0 uec-broadcast-heading" id="uecLiveMatchTitle">UEC LIVE BROADCAST</h2>
+                        </div>
+                        <div class="d-flex flex-wrap" id="uecStreamTabs" style="gap: 8px;"></div>
+                    </div>
+                    <div class="row align-items-stretch">
+                        <div class="col-lg-8 mb-4">
+                            <div class="uec-live-embed-box" id="uecLiveEmbedBox"></div>
+                        </div>
+                        <div class="col-lg-4 mb-4">
+                            <div class="uec-live-standings-card">
+                                <div class="uec-live-standings-head">
+                                    <span>LIVE STANDINGS</span>
+                                    <span id="uecLiveGameBadge">BGMI</span>
+                                </div>
+                                <div id="uecPublicStandingsList" class="uec-public-standings-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="uecScheduleBlock" class="mt-4 d-none">
+                    <h4 class="text-white mb-3 uec-sub-heading">BROADCAST SCHEDULE &amp; CASTERS</h4>
+                    <div class="row" id="uecScheduleGrid"></div>
+                </div>
+
+                <div id="uecArchivesBlock" class="mt-5 d-none">
+                    <h4 class="text-white mb-3 uec-sub-heading">PAST CHAMPIONS &amp; MATCH REPLAYS</h4>
+                    <div class="row" id="uecArchivesGrid"></div>
+                </div>
+            </div>
+        </section>
+
         <!-- use sasu part end-->
         <section id="tournaments" class="Latest_War" style="padding: 40px 0 130px;">
             <div class="container">

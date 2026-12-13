@@ -104,12 +104,17 @@
             <div class="container">
                 <div class="row justify-content-center">
                     <div class="col-lg-8">
-                        <div class="section_tittle text-center">
+                        <div class="section_tittle text-center mb-4">
                             <h2>CONNECT WITH UEC</h2>
+                        </div>
+                        <div class="text-center mb-5">
+                            <button type="button" id="uecShareInviteBtn" class="uec-share-invite-btn">
+                                <i class="fas fa-share-alt mr-2"></i>Share UEC Community Pass
+                            </button>
                         </div>
                     </div>
                 </div>
-                <div class="row justify-content-center">
+                <div class="row justify-content-center" id="uecSocialGrid">
                     <div class="col-sm-6 col-lg-4 mb-4">
                         <a href="#" class="uec-social-card" data-uec-social="discord">
                             <i class="fab fa-discord"></i>
@@ -131,6 +136,23 @@
                             <p>Tournaments and replays</p>
                         </a>
                     </div>
+                </div>
+
+                <!-- Optional Live Discord Scrim Server Widget -->
+                <div id="uecDiscordWidgetWrap" class="row justify-content-center mt-4 d-none">
+                    <div class="col-lg-8">
+                        <div class="uec-discord-widget-card" id="uecDiscordWidgetCard"></div>
+                    </div>
+                </div>
+
+                <!-- Latest Replays & Shorts Showcase -->
+                <div id="uecVideosSection" class="mt-5 pt-4 d-none">
+                    <div class="row justify-content-center">
+                        <div class="col-lg-8 text-center mb-4">
+                            <h3 class="text-white font-weight-bold">LATEST REPLAYS &amp; SHORTS</h3>
+                        </div>
+                    </div>
+                    <div class="row justify-content-center" id="uecVideosGrid"></div>
                 </div>
             </div>
         </section>

@@ -26,8 +26,21 @@
     var ws = null;
     var reconnectTimer = null;
     var activeCountdownEndsAt = 0;
+    var activeLowerThirdExpiresAt = 0;
+
+    function updateLowerThirdDisplay() {
+        var box = document.getElementById('obsLowerThird');
+        var textEl = document.getElementById('obsLowerThirdText');
+        if (!box) {
+            return;
+        }
+        var hasText = Boolean(textEl && textEl.textContent);
+        var active = hasText && activeLowerThirdExpiresAt > Date.now();
+        box.classList.toggle('is-active', active);
+    }
 
     function updateCountdownDisplay() {
+        updateLowerThirdDisplay();
         var el = document.getElementById('startingCountdown');
         if (!el) {
             return;
@@ -267,6 +280,11 @@
                 : 'SEE YOU AT THE NEXT TOURNAMENT'
         );
         escapeText(document.getElementById('endedTicker'), ticker);
+
+        escapeText(document.getElementById('obsLowerThirdTitle'), String(data.lowerThirdTitle || 'LIVE ALERT').toUpperCase());
+        escapeText(document.getElementById('obsLowerThirdText'), String(data.lowerThirdText || '').toUpperCase());
+        activeLowerThirdExpiresAt = Number(data.lowerThirdExpiresAt || 0);
+        updateLowerThirdDisplay();
     }
 
     function fetchOverlay() {

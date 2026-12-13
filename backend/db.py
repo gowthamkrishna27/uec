@@ -38,6 +38,14 @@ DEFAULT_SITE_SETTINGS: Dict[str, Any] = {
     "youtubeUrl": "https://www.youtube.com/@uniteesportscommunity",
     "chatEnabled": True,
     "announcement": "",
+    "discordServerId": "",
+    "socialLinks": [],
+    "videoHighlights": [],
+    "broadcastLiveEnabled": False,
+    "broadcastOverlayKey": "default",
+    "broadcastStreams": [],
+    "broadcastSchedule": [],
+    "broadcastArchives": [],
 }
 
 DEFAULT_TEAM_MEMBERS: List[Dict[str, str]] = [
@@ -246,6 +254,16 @@ class SQLiteStore:
                     overlay_key TEXT PRIMARY KEY,
                     payload_json TEXT NOT NULL,
                     updated_at INTEGER NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS newsletter_subscribers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL UNIQUE,
+                    source TEXT NOT NULL DEFAULT '',
+                    created_at INTEGER NOT NULL
                 )
                 """
             )
@@ -1126,6 +1144,9 @@ class SQLiteStore:
                 "ended": True,
             },
             "customLinks": [],
+            "lowerThirdTitle": "",
+            "lowerThirdText": "",
+            "lowerThirdExpiresAt": 0,
             "rows": [],
             "updatedAt": 0,
         }
@@ -1148,6 +1169,53 @@ class SQLiteStore:
             )
             conn.commit()
         return payload
+
+    def subscribe_newsletter(self, email: str, source: str = "") -> Dict[str, Any]:
+        clean_email = email.strip().lower()[:120]
+        now = int(time.time() * 1000)
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT id, email, source, created_at FROM newsletter_subscribers WHERE email = ?",
+                (clean_email,),
+            ).fetchone()
+            if existing:
+                return {
+                    "id": str(existing["id"]),
+                    "email": existing["email"],
+                    "source": existing["source"],
+                    "createdAt": existing["created_at"],
+                }
+            cur = conn.execute(
+                "INSERT INTO newsletter_subscribers (email, source, created_at) VALUES (?, ?, ?)",
+                (clean_email, source.strip()[:60], now),
+            )
+            conn.commit()
+            sub_id = cur.lastrowid
+        return {"id": str(sub_id), "email": clean_email, "source": source.strip()[:60], "createdAt": now}
+
+    def list_newsletter_subscribers(self, limit: int = 200) -> List[Dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, email, source, created_at FROM newsletter_subscribers ORDER BY created_at DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "id": str(row["id"]),
+                "email": row["email"],
+                "source": row["source"],
+                "createdAt": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def delete_newsletter_subscriber(self, sub_id: str) -> bool:
+        if not str(sub_id).isdigit():
+            return False
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM newsletter_subscribers WHERE id = ?", (int(sub_id),))
+            conn.commit()
+        return cur.rowcount > 0
 
     def get_stats(self) -> Dict[str, int]:
         with self._connect() as conn:

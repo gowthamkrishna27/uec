@@ -9646,4 +9646,219 @@ input:checked + .uec-ov-switch-track::after {
   }
 }
 
+/* --- Public Live Broadcast, Social & Community Extras --- */
+.uec-share-invite-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(252, 0, 2, 0.55);
+  background: rgba(252, 0, 2, 0.14);
+  color: #fdfdfd;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.uec-share-invite-btn:hover {
+  background: #fc0002;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.uec-discord-widget-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  border-radius: 8px;
+  background: rgba(88, 101, 242, 0.12);
+  border: 1px solid rgba(88, 101, 242, 0.38);
+}
+
+.uec-video-card {
+  background: rgba(11, 14, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  overflow: hidden;
+  height: 100%;
+}
+
+.uec-video-frame-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #06080f;
+}
+
+.uec-video-frame-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.uec-video-title {
+  padding: 12px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fdfdfd;
+}
+
+.uec-broadcast-section {
+  padding: 60px 0 36px;
+}
+
+.uec-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  background: #fc0002;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.uec-live-badge i {
+  font-size: 8px;
+}
+
+.uec-broadcast-heading {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.uec-sub-heading {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.uec-stream-tab-btn {
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.uec-stream-tab-btn.is-active {
+  background: #fc0002;
+  border-color: #fc0002;
+  color: #ffffff;
+}
+
+.uec-live-embed-box {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #06080f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.uec-live-embed-box iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.uec-live-standings-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: rgba(11, 14, 24, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 3px solid #fc0002;
+  border-radius: 6px;
+  padding: 16px;
+}
+
+.uec-live-standings-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+  color: #fdfdfd;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.uec-public-standings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 360px;
+}
+
+.uec-pub-st-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid rgba(255, 255, 255, 0.16);
+}
+
+.uec-pub-st-row.is-top {
+  border-left-color: #fc0002;
+  background: rgba(252, 0, 2, 0.08);
+}
+
+.uec-pub-st-rank {
+  width: 24px;
+  font-weight: 800;
+  color: #fc0002;
+  font-size: 13px;
+}
+
+.uec-pub-st-name {
+  flex: 1;
+  font-weight: 700;
+  color: #fdfdfd;
+  font-size: 13px;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uec-pub-st-pts {
+  font-weight: 800;
+  color: #fdfdfd;
+  font-size: 14px;
+}
+
+.uec-schedule-card,
+.uec-archive-card {
+  height: 100%;
+  background: rgba(11, 14, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 18px;
+}
+
+.uec-archive-card {
+  border-top: 3px solid #fc0002;
+}
+
 /*# sourceMappingURL=style.css.map */

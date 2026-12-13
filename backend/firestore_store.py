@@ -818,6 +818,9 @@ class FirestoreStore:
                 "ended": True,
             },
             "customLinks": [],
+            "lowerThirdTitle": "",
+            "lowerThirdText": "",
+            "lowerThirdExpiresAt": 0,
             "rows": [],
             "updatedAt": 0,
         }
@@ -828,6 +831,48 @@ class FirestoreStore:
         payload = {**state_data, "tournamentId": key, "updatedAt": now}
         self.client.collection("tournament_overlays").document(key).set(payload)
         return payload
+
+    def subscribe_newsletter(self, email: str, source: str = "") -> Dict[str, Any]:
+        clean_email = email.strip().lower()[:120]
+        doc_id = clean_email.replace("/", "_")
+        ref = self.client.collection("newsletter_subscribers").document(doc_id)
+        snap = ref.get()
+        if snap.exists:
+            d = snap.to_dict() or {}
+            return {
+                "id": snap.id,
+                "email": str(d.get("email") or clean_email),
+                "source": str(d.get("source") or ""),
+                "createdAt": int(d.get("createdAt", 0) or 0),
+            }
+        now = int(time.time() * 1000)
+        payload = {"email": clean_email, "source": source.strip()[:60], "createdAt": now}
+        ref.set(payload)
+        return {"id": doc_id, **payload}
+
+    def list_newsletter_subscribers(self, limit: int = 200) -> List[Dict[str, Any]]:
+        docs = (
+            self.client.collection("newsletter_subscribers")
+            .order_by("createdAt", direction=firestore.Query.DESCENDING)
+            .limit(limit)
+            .stream()
+        )
+        return [
+            {
+                "id": doc.id,
+                "email": str((doc.to_dict() or {}).get("email", "")),
+                "source": str((doc.to_dict() or {}).get("source", "")),
+                "createdAt": int((doc.to_dict() or {}).get("createdAt", 0) or 0),
+            }
+            for doc in docs
+        ]
+
+    def delete_newsletter_subscriber(self, sub_id: str) -> bool:
+        ref = self.client.collection("newsletter_subscribers").document(sub_id)
+        if not ref.get().exists:
+            return False
+        ref.delete()
+        return True
 
     def get_stats(self) -> Dict[str, int]:
         members = self.list_members(limit=1000)

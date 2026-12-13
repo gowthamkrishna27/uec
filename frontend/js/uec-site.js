@@ -56,6 +56,255 @@
                 }
             });
         });
+
+        renderSocialEnhancements(cfg);
+        renderBroadcastSection(cfg);
+    }
+
+    var SOCIAL_ICON_MAP = {
+        discord: 'fab fa-discord',
+        instagram: 'fab fa-instagram',
+        youtube: 'fab fa-youtube',
+        whatsapp: 'fab fa-whatsapp',
+        telegram: 'fab fa-telegram-plane',
+        twitch: 'fab fa-twitch',
+        twitter: 'fab fa-twitter',
+        kick: 'fas fa-bolt',
+        website: 'fas fa-globe'
+    };
+
+    var SOCIAL_DEFAULT_DESC = {
+        discord: 'Join our server for scrims and squads',
+        instagram: 'Match highlights and updates',
+        youtube: 'Tournaments and replays',
+        whatsapp: 'Official room alerts & updates',
+        telegram: 'Community broadcasts & brackets',
+        twitch: 'Watch live tournaments',
+        twitter: 'Latest esports announcements',
+        kick: 'Live tournament streams',
+        website: 'Visit community hub'
+    };
+
+    function parseVideoEmbedUrl(rawUrl) {
+        var url = $.trim(rawUrl || '');
+        if (!url) {
+            return '';
+        }
+        var ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{6,16})/);
+        if (ytMatch && ytMatch[1]) {
+            return 'https://www.youtube.com/embed/' + encodeURIComponent(ytMatch[1]) + '?rel=0';
+        }
+        var twMatch = url.match(/twitch\.tv\/([a-zA-Z0-9_]{2,32})/i);
+        if (twMatch && twMatch[1]) {
+            var parentHost = (window.location && window.location.hostname) || 'localhost';
+            return 'https://player.twitch.tv/?channel=' + encodeURIComponent(twMatch[1]) + '&parent=' + encodeURIComponent(parentHost);
+        }
+        return '';
+    }
+
+    function renderSocialEnhancements(cfg) {
+        var $grid = $('#uecSocialGrid');
+        if ($grid.length && Array.isArray(cfg.socialLinks) && cfg.socialLinks.length) {
+            var enabledLinks = cfg.socialLinks.filter(function (item) {
+                return item && item.enabled !== false;
+            });
+            $grid.empty();
+            enabledLinks.forEach(function (item) {
+                var plat = String(item.platform || 'website').toLowerCase();
+                var iconClass = SOCIAL_ICON_MAP[plat] || 'fas fa-link';
+                var href = safeUrl(item.url);
+                var $a = $('<a>').addClass('uec-social-card').attr('href', href);
+                if (href !== '#') {
+                    $a.attr({ target: '_blank', rel: 'noopener noreferrer' });
+                }
+                $a.append(
+                    $('<i>').addClass(iconClass),
+                    $('<h4>').text(item.label || (plat.charAt(0).toUpperCase() + plat.slice(1))),
+                    $('<p>').text(item.description || SOCIAL_DEFAULT_DESC[plat] || 'Connect with UEC')
+                );
+                $grid.append($('<div>').addClass('col-sm-6 col-lg-4 mb-4').append($a));
+            });
+        }
+
+        var $discordWrap = $('#uecDiscordWidgetWrap');
+        var $discordCard = $('#uecDiscordWidgetCard');
+        var guildId = $.trim(cfg.discordServerId || '').replace(/[^0-9]/g, '');
+        if ($discordWrap.length && guildId && !$discordWrap.attr('data-loaded')) {
+            $discordWrap.attr('data-loaded', guildId);
+            window.fetch('https://discord.com/api/guilds/' + encodeURIComponent(guildId) + '/widget.json')
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (w) {
+                    if (!w || !w.name) {
+                        return;
+                    }
+                    $discordCard.empty().append(
+                        $('<div>').append(
+                            $('<strong>').addClass('text-white d-block').text(w.name + ' · Discord Scrims'),
+                            $('<span>').css({ color: '#94a3b8', fontSize: '13px' }).text((w.presence_count || 0) + ' members online now')
+                        ),
+                        w.instant_invite
+                            ? $('<a>').addClass('btn_1').attr({ href: safeUrl(w.instant_invite), target: '_blank', rel: 'noopener noreferrer' }).text('Join Server')
+                            : ''
+                    );
+                    $discordWrap.removeClass('d-none');
+                })
+                .catch(function () {});
+        }
+
+        var $vidSec = $('#uecVideosSection');
+        var $vidGrid = $('#uecVideosGrid');
+        if ($vidSec.length && $vidGrid.length) {
+            var vids = (Array.isArray(cfg.videoHighlights) ? cfg.videoHighlights : []).filter(function (v) {
+                return v && v.enabled !== false && parseVideoEmbedUrl(v.url);
+            });
+            $vidGrid.empty();
+            if (vids.length) {
+                vids.slice(0, 6).forEach(function (v) {
+                    var embedUrl = parseVideoEmbedUrl(v.url);
+                    var $card = $('<div>').addClass('uec-video-card').append(
+                        $('<div>').addClass('uec-video-frame-wrap').append(
+                            $('<iframe>').attr({ src: embedUrl, title: v.title || 'UEC Replay', allowfullscreen: 'allowfullscreen', loading: 'lazy' })
+                        ),
+                        $('<div>').addClass('uec-video-title').text(v.title || 'UEC Replay')
+                    );
+                    $vidGrid.append($('<div>').addClass('col-md-6 col-lg-4 mb-4').append($card));
+                });
+                $vidSec.removeClass('d-none');
+            } else {
+                $vidSec.addClass('d-none');
+            }
+        }
+    }
+
+    var broadcastPollTimer = null;
+
+    function loadPublicBroadcastStandings(overlayKey) {
+        var $list = $('#uecPublicStandingsList');
+        if (!$list.length || !window.UECAuth || typeof window.UECAuth.apiFetch !== 'function') {
+            return;
+        }
+        window.UECAuth.apiFetch('/api/overlay/' + encodeURIComponent(overlayKey || 'default'))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data || !data.overlay) {
+                    return;
+                }
+                var ov = data.overlay;
+                $('#uecLiveMatchTitle').text((ov.title || 'UEC LIVE BROADCAST') + (ov.matchLabel ? ' · ' + ov.matchLabel : ''));
+                $('#uecLiveGameBadge').text(String(ov.game || 'BGMI').toUpperCase());
+                $list.empty();
+                var rows = Array.isArray(ov.rows) ? ov.rows : [];
+                if (!rows.length) {
+                    $list.append($('<div>').css({ color: '#94a3b8', fontSize: '13px' }).text('Standings will appear here when scores update.'));
+                    return;
+                }
+                rows.slice(0, 10).forEach(function (r, idx) {
+                    var tot = r.totalPts != null ? Number(r.totalPts) : (Number(r.kills || 0) + Number(r.placePts || 0));
+                    $list.append(
+                        $('<div>').addClass('uec-pub-st-row' + (idx === 0 ? ' is-top' : '')).append(
+                            $('<span>').addClass('uec-pub-st-rank').text('#' + (idx + 1)),
+                            $('<span>').addClass('uec-pub-st-name').text(r.teamName || 'Squad'),
+                            $('<span>').addClass('uec-pub-st-pts').text(tot + 'P')
+                        )
+                    );
+                });
+            })
+            .catch(function () {});
+    }
+
+    function renderBroadcastSection(cfg) {
+        var $sec = $('#uecBroadcastSection');
+        if (!$sec.length) {
+            return;
+        }
+        var activeStreams = (Array.isArray(cfg.broadcastStreams) ? cfg.broadcastStreams : []).filter(function (s) {
+            return s && s.enabled !== false && parseVideoEmbedUrl(s.url);
+        });
+        var liveOn = Boolean(cfg.broadcastLiveEnabled) && activeStreams.length > 0;
+        var schedule = Array.isArray(cfg.broadcastSchedule) ? cfg.broadcastSchedule : [];
+        var archives = Array.isArray(cfg.broadcastArchives) ? cfg.broadcastArchives : [];
+
+        if (!liveOn && !schedule.length && !archives.length) {
+            $sec.addClass('d-none');
+            return;
+        }
+        $sec.removeClass('d-none');
+
+        var $liveBlock = $('#uecLivePlayerBlock');
+        if (liveOn) {
+            $liveBlock.removeClass('d-none');
+            var $tabs = $('#uecStreamTabs').empty();
+            var $embedBox = $('#uecLiveEmbedBox');
+            function selectStream(idx) {
+                var st = activeStreams[idx] || activeStreams[0];
+                $tabs.find('.uec-stream-tab-btn').removeClass('is-active');
+                $tabs.find('[data-stream-idx="' + idx + '"]').addClass('is-active');
+                $embedBox.empty().append(
+                    $('<iframe>').attr({ src: parseVideoEmbedUrl(st.url), title: st.label || 'UEC Live', allowfullscreen: 'allowfullscreen' })
+                );
+            }
+            activeStreams.forEach(function (st, idx) {
+                $tabs.append(
+                    $('<button>').attr({ type: 'button', 'data-stream-idx': idx })
+                        .addClass('uec-stream-tab-btn' + (idx === 0 ? ' is-active' : ''))
+                        .text(st.label || ('Stream ' + (idx + 1)))
+                        .on('click', function () { selectStream(idx); })
+                );
+            });
+            selectStream(0);
+            var ovKey = String(cfg.broadcastOverlayKey || 'default');
+            loadPublicBroadcastStandings(ovKey);
+            clearInterval(broadcastPollTimer);
+            broadcastPollTimer = setInterval(function () { loadPublicBroadcastStandings(ovKey); }, 15000);
+        } else {
+            $liveBlock.addClass('d-none');
+            clearInterval(broadcastPollTimer);
+        }
+
+        var $schedBlock = $('#uecScheduleBlock');
+        var $schedGrid = $('#uecScheduleGrid').empty();
+        if (schedule.length) {
+            schedule.forEach(function (m) {
+                $schedGrid.append(
+                    $('<div>').addClass('col-md-6 col-lg-4 mb-3').append(
+                        $('<div>').addClass('uec-schedule-card').append(
+                            $('<div>').addClass('d-flex justify-content-between align-items-center mb-2').append(
+                                $('<span>').css({ color: '#fc0002', fontWeight: 700, fontSize: '12px', textTransform: 'uppercase' }).text(m.game || 'BGMI'),
+                                $('<span>').css({ color: '#cbd5e1', fontSize: '11px', fontWeight: 700 }).text(m.status || 'Upcoming')
+                            ),
+                            $('<h5>').addClass('text-white mb-1').text(m.matchLabel || 'Match'),
+                            $('<div>').css({ color: '#94a3b8', fontSize: '13px' }).text((m.timeLabel || '') + (m.casters ? ' · Casters: ' + m.casters : ''))
+                        )
+                    )
+                );
+            });
+            $schedBlock.removeClass('d-none');
+        } else {
+            $schedBlock.addClass('d-none');
+        }
+
+        var $archBlock = $('#uecArchivesBlock');
+        var $archGrid = $('#uecArchivesGrid').empty();
+        if (archives.length) {
+            archives.forEach(function (a) {
+                var vod = safeUrl(a.vodUrl);
+                var $card = $('<div>').addClass('uec-archive-card').append(
+                    $('<div>').css({ color: '#fc0002', fontWeight: 700, fontSize: '11px', letterSpacing: '1px', textTransform: 'uppercase' }).text((a.game || 'BGMI') + (a.dateLabel ? ' · ' + a.dateLabel : '')),
+                    $('<h5>').addClass('text-white mt-1 mb-1').text(a.title || 'UEC Tournament'),
+                    $('<div>').css({ color: '#fdfdfd', fontSize: '15px', fontWeight: 700 }).text('Winner: ' + (a.winnerTeam || 'Champion')),
+                    $('<div>').css({ color: '#94a3b8', fontSize: '13px', marginTop: '4px' }).text((a.totalPts || 0) + ' PTS' + (a.kills ? ' · ' + a.kills + ' Kills' : ''))
+                );
+                if (vod !== '#') {
+                    $card.append(
+                        $('<a>').addClass('uec-admin-btn mt-3 d-inline-block').attr({ href: vod, target: '_blank', rel: 'noopener noreferrer' }).text('Watch Replay')
+                    );
+                }
+                $archGrid.append($('<div>').addClass('col-md-6 col-lg-4 mb-3').append($card));
+            });
+            $archBlock.removeClass('d-none');
+        } else {
+            $archBlock.addClass('d-none');
+        }
     }
 
     var cachedTournaments = [];
@@ -1376,6 +1625,51 @@
 
         $('#uecBlogSearchInput').on('input', function () {
             renderBlogPosts(cachedPosts, $(this).val());
+        });
+
+        $('.subscribe_form').on('submit', function (e) {
+            e.preventDefault();
+            var $form = $(this);
+            var $inp = $form.find('input[type="email"]');
+            var $info = $form.find('.info');
+            var email = $.trim($inp.val() || '');
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+                $info.text('Please enter a valid email address.').css('color', '#f87171');
+                return;
+            }
+            $info.text('Subscribing...').css('color', '#cbd5e1');
+            window.UECAuth.apiFetch('/api/newsletter', {
+                method: 'POST',
+                body: JSON.stringify({ email: email, source: window.location.pathname || 'site' })
+            }).then(function (r) {
+                if (!r.ok) {
+                    throw new Error('Failed');
+                }
+                $inp.val('');
+                $info.text('Subscribed! You will receive UEC tournament alerts.').css('color', '#34d399');
+            }).catch(function () {
+                $info.text('Could not subscribe right now.').css('color', '#f87171');
+            });
+        });
+
+        $('#uecShareInviteBtn').on('click', function () {
+            var shareUrl = window.location.origin ? (window.location.origin + '/index.html') : window.location.href;
+            if (navigator.share) {
+                navigator.share({
+                    title: 'Unite Esports Community (UEC)',
+                    text: 'Join UEC for college BGMI & Free Fire MAX tournaments!',
+                    url: shareUrl
+                }).catch(function () {});
+                return;
+            }
+            if (navigator.clipboard && shareUrl) {
+                navigator.clipboard.writeText(shareUrl).then(function () {
+                    $('#uecShareInviteBtn').text('Invite Link Copied!');
+                    setTimeout(function () {
+                        $('#uecShareInviteBtn').html('<i class="fas fa-share-alt mr-2"></i>Share UEC Community Pass');
+                    }, 2200);
+                }).catch(function () {});
+            }
         });
     });
 })(window, jQuery);

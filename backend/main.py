@@ -82,6 +82,55 @@ class BanMemberRequest(BaseModel):
     banned: bool
 
 
+class SocialLinkPayload(BaseModel):
+    id: str
+    platform: str = "discord"
+    label: str = ""
+    description: str = ""
+    url: str = "#"
+    enabled: bool = True
+
+
+class VideoHighlightPayload(BaseModel):
+    id: str
+    title: str = "UEC Highlight"
+    url: str = ""
+    enabled: bool = True
+
+
+class BroadcastStreamPayload(BaseModel):
+    id: str
+    label: str = "Main Stream"
+    url: str = ""
+    enabled: bool = True
+
+
+class BroadcastSchedulePayload(BaseModel):
+    id: str
+    matchLabel: str = ""
+    game: str = "BGMI"
+    timeLabel: str = ""
+    casters: str = ""
+    status: str = "Upcoming"
+    vodUrl: str = ""
+
+
+class BroadcastArchivePayload(BaseModel):
+    id: str
+    title: str = ""
+    game: str = "BGMI"
+    winnerTeam: str = ""
+    totalPts: int = 0
+    kills: int = 0
+    vodUrl: str = ""
+    dateLabel: str = ""
+
+
+class NewsletterSubscribeRequest(BaseModel):
+    email: str
+    source: str = ""
+
+
 class SiteSettingsUpdateRequest(BaseModel):
     heroTagline: Optional[str] = None
     heroTitle: Optional[str] = None
@@ -98,6 +147,14 @@ class SiteSettingsUpdateRequest(BaseModel):
     youtubeUrl: Optional[str] = None
     chatEnabled: Optional[bool] = None
     announcement: Optional[str] = None
+    discordServerId: Optional[str] = None
+    socialLinks: Optional[List[SocialLinkPayload]] = None
+    videoHighlights: Optional[List[VideoHighlightPayload]] = None
+    broadcastLiveEnabled: Optional[bool] = None
+    broadcastOverlayKey: Optional[str] = None
+    broadcastStreams: Optional[List[BroadcastStreamPayload]] = None
+    broadcastSchedule: Optional[List[BroadcastSchedulePayload]] = None
+    broadcastArchives: Optional[List[BroadcastArchivePayload]] = None
 
 
 class TournamentCreateRequest(BaseModel):
@@ -180,6 +237,10 @@ class OverlayUpdateRequest(BaseModel):
     countdownEndsAt: int = 0
     sceneToggles: Dict[str, bool] = {}
     customLinks: List[OverlayLinkPayload] = []
+    lowerThirdTitle: str = ""
+    lowerThirdText: str = ""
+    lowerThirdDurationSec: int = 0
+    lowerThirdExpiresAt: int = 0
     rows: List[OverlayRowPayload] = []
 
 
@@ -924,7 +985,35 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             "team": store.list_team_members(),
             "members": store.list_members(),
             "messages": store.get_recent_messages(limit=100),
+            "newsletter": store.list_newsletter_subscribers(),
         }
+
+    @app.post("/api/newsletter", status_code=status.HTTP_201_CREATED)
+    async def subscribe_newsletter_public(body: NewsletterSubscribeRequest) -> dict:
+        email = (body.email or "").strip().lower()
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email) or len(email) > 120:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Enter a valid email address.",
+            )
+        store = get_store()
+        item = store.subscribe_newsletter(email=email, source=body.source or "site")
+        return {"subscribed": True, "subscriber": item}
+
+    @app.get("/api/admin/newsletter")
+    async def admin_list_newsletter(request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        return {"subscribers": store.list_newsletter_subscribers()}
+
+    @app.delete("/api/admin/newsletter/{sub_id}")
+    async def admin_delete_newsletter(sub_id: str, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        deleted = store.delete_newsletter_subscriber(sub_id)
+        if not deleted:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscriber not found.")
+        return {"deleted": True, "id": sub_id}
 
     @app.put("/api/admin/settings")
     async def admin_update_settings(body: SiteSettingsUpdateRequest, request: Request) -> dict:
@@ -933,6 +1022,10 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         raw_updates: Dict[str, Any] = {
             k: v for k, v in body.model_dump().items() if v is not None
         }
+        if "discordServerId" in raw_updates:
+            raw_updates["discordServerId"] = re.sub(r"[^0-9]", "", str(raw_updates["discordServerId"] or ""))[:32]
+        if "broadcastOverlayKey" in raw_updates:
+            raw_updates["broadcastOverlayKey"] = (str(raw_updates["broadcastOverlayKey"] or "default").strip()[:64]) or "default"
         updated = store.update_site_settings(raw_updates)
         invalidate_site_data_cache()
         if "chatEnabled" in raw_updates:
@@ -1280,6 +1373,14 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         else:
             countdown_ends_at = 0
 
+        lt_dur = max(0, min(int(body.lowerThirdDurationSec or 0), 300))
+        if body.lowerThirdExpiresAt and int(body.lowerThirdExpiresAt) > 0:
+            lt_expires = int(body.lowerThirdExpiresAt)
+        elif lt_dur > 0 and (body.lowerThirdText or "").strip():
+            lt_expires = int(time.time() * 1000) + (lt_dur * 1000)
+        else:
+            lt_expires = 0
+
         saved = store.set_overlay_state(
             key,
             {
@@ -1295,6 +1396,9 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 "countdownEndsAt": countdown_ends_at,
                 "sceneToggles": _clean_scene_toggles(body.sceneToggles),
                 "customLinks": _clean_custom_links(body.customLinks),
+                "lowerThirdTitle": (body.lowerThirdTitle or "").strip()[:32],
+                "lowerThirdText": (body.lowerThirdText or "").strip()[:110],
+                "lowerThirdExpiresAt": lt_expires,
                 "rows": clean_rows,
             },
         )
@@ -1341,6 +1445,9 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 "countdownEndsAt": int(current.get("countdownEndsAt", 0) or 0),
                 "sceneToggles": _clean_scene_toggles(current.get("sceneToggles")),
                 "customLinks": _clean_custom_links(current.get("customLinks")),
+                "lowerThirdTitle": str(current.get("lowerThirdTitle") or ""),
+                "lowerThirdText": str(current.get("lowerThirdText") or ""),
+                "lowerThirdExpiresAt": int(current.get("lowerThirdExpiresAt", 0) or 0),
                 "rows": existing_rows[:32],
             },
         )

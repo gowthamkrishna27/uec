@@ -57,6 +57,11 @@ def test_store_interfaces_match() -> None:
         "list_team_members",
         "create_team_member",
         "delete_team_member",
+        "get_overlay_state",
+        "set_overlay_state",
+        "subscribe_newsletter",
+        "list_newsletter_subscribers",
+        "delete_newsletter_subscriber",
         "get_stats",
     ]
     for name in required_methods:
@@ -872,3 +877,39 @@ async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) 
         assert resynced["visible"] is False
         assert resynced["sceneToggles"]["hud"] is False
         assert len(resynced["customLinks"]) == 2
+
+        # Lower-third alert + newsletter subscription + social/broadcast settings
+        lt_res = await adm.put(
+            f"/api/admin/overlay/{tid}",
+            json={
+                "scene": "hud",
+                "visible": True,
+                "lowerThirdTitle": "MVP",
+                "lowerThirdText": "TEAM FIRE · 9 KILLS",
+                "lowerThirdDurationSec": 10,
+                "rows": synced["rows"],
+            },
+        )
+        assert lt_res.status_code == 200
+        lt_ov = lt_res.json()["overlay"]
+        assert lt_ov["lowerThirdTitle"] == "MVP"
+        assert lt_ov["lowerThirdExpiresAt"] > lt_ov["updatedAt"]
+
+        sub_res = await p1.post("/api/newsletter", json={"email": "player@uec.gg", "source": "/social-media.html"})
+        assert sub_res.status_code == 201
+        subs = (await adm.get("/api/admin/newsletter")).json()["subscribers"]
+        assert len(subs) == 1
+        assert subs[0]["email"] == "player@uec.gg"
+        assert (await adm.delete(f"/api/admin/newsletter/{subs[0]['id']}")).status_code == 200
+
+        bc_res = await adm.put(
+            "/api/admin/settings",
+            json={
+                "broadcastLiveEnabled": True,
+                "broadcastOverlayKey": str(tid),
+                "broadcastStreams": [{"id": "s1", "label": "Main", "url": "https://youtu.be/dQw4w9WgXcQ", "enabled": True}],
+                "socialLinks": [{"id": "w1", "platform": "whatsapp", "label": "WA", "description": "Alerts", "url": "https://chat.whatsapp.com/test", "enabled": True}],
+            },
+        )
+        assert bc_res.status_code == 200
+        assert bc_res.json()["settings"]["broadcastLiveEnabled"] is True

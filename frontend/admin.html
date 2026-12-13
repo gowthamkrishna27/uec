@@ -76,6 +76,9 @@
             </button>
 
             <div class="uec-admin-nav-group mt-3">BROADCAST</div>
+            <button type="button" class="uec-admin-nav-btn" data-tab="broadcast">
+                <i class="fas fa-tv"></i><span>Live Broadcast</span>
+            </button>
             <button type="button" class="uec-admin-nav-btn" data-tab="overlay">
                 <i class="fas fa-broadcast-tower"></i><span>Stream Overlay</span>
             </button>
@@ -307,10 +310,32 @@
                                     <label class="uec-admin-label">Instagram URL</label>
                                     <input type="text" id="cfgInstagramUrl" class="uec-admin-input">
                                 </div>
-                                <div class="mb-0">
+                                <div class="mb-2">
                                     <label class="uec-admin-label">YouTube URL</label>
                                     <input type="text" id="cfgYoutubeUrl" class="uec-admin-input">
                                 </div>
+                                <div class="mb-3">
+                                    <label class="uec-admin-label">Discord Server ID (Optional Live Widget)</label>
+                                    <input type="text" id="cfgDiscordServerId" class="uec-admin-input" placeholder="e.g. 123456789012345678">
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="uec-admin-label mb-0">Multiple Social Links (ON / OFF)</label>
+                                    <button type="button" id="cfgAddSocialBtn" class="uec-admin-btn" style="padding: 3px 9px; font-size: 11px;">+ Add Link</button>
+                                </div>
+                                <div id="cfgSocialLinksList" class="uec-ov-links-list mb-3" style="grid-template-columns: 1fr;"></div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <label class="uec-admin-label mb-0">YouTube Replays &amp; Shorts</label>
+                                    <button type="button" id="cfgAddVideoBtn" class="uec-admin-btn" style="padding: 3px 9px; font-size: 11px;">+ Add Video</button>
+                                </div>
+                                <div id="cfgVideosList" class="uec-ov-links-list mb-0" style="grid-template-columns: 1fr;"></div>
+                            </div>
+
+                            <div class="uec-admin-panel mt-4">
+                                <div class="uec-admin-panel-head">
+                                    <h4>Newsletter Subscribers (<span id="uecNewsletterCount">0</span>)</h4>
+                                    <button type="button" id="uecCopyNewsletterBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">Copy Emails</button>
+                                </div>
+                                <div id="uecNewsletterList" class="uec-admin-list" style="max-height: 220px; overflow-y: auto;"></div>
                             </div>
                         </div>
                     </div>
@@ -566,6 +591,58 @@
                 </div>
             </section>
 
+            <!-- Tab: Public Live Broadcast & Schedule -->
+            <section class="uec-admin-tab" id="tab-broadcast">
+                <div class="row">
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head flex-wrap">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                    <h4 class="mb-0">Website Live Stream Player</h4>
+                                    <label class="uec-ov-master-wrap" title="Show Live Broadcast section on Homepage">
+                                        <input type="checkbox" id="bcLiveToggle">
+                                        <span class="uec-ov-switch-track"></span>
+                                        <span id="bcLiveBadge" class="uec-ov-master-badge is-off">OFF</span>
+                                    </label>
+                                </div>
+                                <button type="button" id="bcSaveBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                    Save Broadcast
+                                </button>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Sync Live Standings From Tournament</label>
+                                <select id="bcOverlayKey" class="uec-admin-input">
+                                    <option value="default">Default Overlay</option>
+                                </select>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label class="uec-admin-label mb-0">Multiple Stream Links (YouTube / Twitch)</label>
+                                <button type="button" id="bcAddStreamBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">+ Add Stream</button>
+                            </div>
+                            <div id="bcStreamsList" class="uec-ov-links-list mb-3" style="grid-template-columns: 1fr;"></div>
+
+                            <div class="d-flex justify-content-between align-items-center mb-2 pt-2" style="border-top: 1px solid rgba(255,255,255,0.08);">
+                                <label class="uec-admin-label mb-0">Match Schedule &amp; Casters</label>
+                                <button type="button" id="bcAddScheduleBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">+ Add Match</button>
+                            </div>
+                            <div id="bcScheduleList" class="uec-ov-links-list mb-0" style="grid-template-columns: 1fr;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Past Champions &amp; VOD Archive</h4>
+                                <button type="button" id="bcAddArchiveBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">+ Add Archive</button>
+                            </div>
+                            <div id="bcArchivesList" class="uec-ov-links-list" style="grid-template-columns: 1fr; max-height: 460px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- Tab: OBS Stream Overlay -->
             <section class="uec-admin-tab" id="tab-overlay">
                 <div class="row">
@@ -583,6 +660,9 @@
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                                     <button type="button" id="ovSyncSquadsBtn" class="uec-admin-btn">
                                         <i class="fas fa-sync mr-1"></i>Import Approved Squads
+                                    </button>
+                                    <button type="button" id="ovArchiveWinnerBtn" class="uec-admin-btn" title="Save #1 squad snapshot to VOD Archive">
+                                        Archive Winner
                                     </button>
                                     <button type="button" id="ovSaveBtn" class="uec-admin-btn uec-admin-btn-primary">
                                         Save &amp; Push Live
@@ -677,6 +757,22 @@
                                 </button>
                             </div>
                             <div id="ovMultiLinksList" class="uec-ov-links-list mb-3"></div>
+
+                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                                <h4>Live Lower-Third / MVP Alert</h4>
+                                <div class="d-flex align-items-center" style="gap: 6px;">
+                                    <button type="button" id="ovClearLtBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">Clear</button>
+                                    <button type="button" id="ovSendLtBtn" class="uec-admin-btn uec-admin-btn-primary" style="padding: 4px 10px; font-size: 12px;">Send (10s)</button>
+                                </div>
+                            </div>
+                            <div class="row mb-2">
+                                <div class="col-sm-4 mb-2">
+                                    <input type="text" id="ovLtTitle" class="uec-admin-input" maxlength="32" value="MVP ALERT" placeholder="Tag (e.g. MVP)">
+                                </div>
+                                <div class="col-sm-8 mb-2">
+                                    <input type="text" id="ovLtText" class="uec-admin-input" maxlength="110" placeholder="e.g. TEAM FIRE · 9 KILLS THIS MATCH">
+                                </div>
+                            </div>
 
                             <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
                                 <h4>Leaderboard Standings</h4>

@@ -42,9 +42,9 @@ body {
   transition: opacity 0.35s ease;
 }
 
-.uec-obs-stage.is-hidden {
-  opacity: 0;
-  pointer-events: none;
+.uec-obs-stage.is-hidden .obs-scene {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .obs-scene {
@@ -1729,4 +1729,52 @@ body {
     transform: scale(2.4);
     opacity: 0;
   }
+}
+
+.obs-lower-third {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 1100px;
+  padding: 14px 32px 14px 24px;
+  background: rgba(8, 10, 16, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-left: 6px solid #fc0002;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), 0 0 28px rgba(252, 0, 2, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-50%, 28px, 0);
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.obs-lower-third.is-active {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.obs-lt-kicker {
+  font-family: "Poppins", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  color: #ffffff;
+  background: #fc0002;
+  padding: 5px 12px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.obs-lt-text {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #fdfdfd;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -48,6 +48,10 @@ $(document).ready(function () {
                 title: 'Stream Overlay (OBS Studio)',
                 sub: 'Control live 1920×1080 standings, scores, and HUD scenes pushed instantly to OBS.'
             },
+            broadcast: {
+                title: 'Live Broadcast & Archive',
+                sub: 'Toggle the website Live Stream player ON/OFF, manage stream tabs, schedules, and VOD archives.'
+            },
             moderation: {
                 title: 'Members & Chat',
                 sub: 'Manage signed-in UEC accounts and moderate #global-chat live.'
@@ -161,6 +165,263 @@ $(document).ready(function () {
             $('#bSummaryCount').text($(this).val().length + ' / 500');
         });
 
+        var socialLinksState = [];
+        var videoHighlightsState = [];
+        var broadcastStreamsState = [];
+        var broadcastScheduleState = [];
+        var broadcastArchivesState = [];
+        var newsletterState = [];
+
+        var SOCIAL_PLATFORMS = [
+            { val: 'discord', label: 'Discord' },
+            { val: 'instagram', label: 'Instagram' },
+            { val: 'youtube', label: 'YouTube' },
+            { val: 'whatsapp', label: 'WhatsApp' },
+            { val: 'telegram', label: 'Telegram' },
+            { val: 'twitch', label: 'Twitch' },
+            { val: 'twitter', label: 'X / Twitter' },
+            { val: 'kick', label: 'Kick' },
+            { val: 'website', label: 'Website' }
+        ];
+
+        function makeSmallSwitch(checked, onChange) {
+            var $lbl = $('<label>').addClass('uec-ov-switch').attr('title', 'ON / OFF');
+            var $inp = $('<input>').attr('type', 'checkbox').prop('checked', Boolean(checked)).on('change', function () {
+                onChange($(this).is(':checked'));
+            });
+            return $lbl.append($inp, $('<span>').addClass('uec-ov-switch-track'));
+        }
+
+        function updateBroadcastLiveBadge(isOn) {
+            $('#bcLiveToggle').prop('checked', Boolean(isOn));
+            $('#bcLiveBadge')
+                .toggleClass('is-on', Boolean(isOn))
+                .toggleClass('is-off', !isOn)
+                .text(isOn ? 'LIVE' : 'OFF');
+        }
+
+        function renderSocialLinksEditor() {
+            var $wrap = $('#cfgSocialLinksList').empty();
+            if (!socialLinksState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('Using default Discord/Instagram/YouTube URLs above. Click "+ Add Link" to customize or add WhatsApp/Telegram/Twitch.'));
+                return;
+            }
+            socialLinksState.forEach(function (item, idx) {
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom' + (item.enabled !== false ? '' : ' is-off'));
+                var $plat = $('<select>').addClass('uec-admin-input').css({ width: '112px', padding: '4px 6px', fontSize: '12px' });
+                SOCIAL_PLATFORMS.forEach(function (p) {
+                    $plat.append($('<option>').val(p.val).text(p.label));
+                });
+                $plat.val(item.platform || 'discord').on('change', function () {
+                    item.platform = $(this).val();
+                    if (!item.label) {
+                        item.label = $(this).find('option:selected').text();
+                    }
+                });
+                var $lblInp = $('<input>').attr({ type: 'text', placeholder: 'Label', maxlength: 36 })
+                    .addClass('uec-admin-input uec-ov-link-label-inp').val(item.label || '')
+                    .on('input', function () { item.label = $(this).val(); });
+                var $urlInp = $('<input>').attr({ type: 'text', placeholder: 'https://...', maxlength: 200 })
+                    .addClass('uec-admin-input').css({ flex: 1, minWidth: '130px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.url || '').on('input', function () { item.url = $(this).val(); });
+                var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
+                    .on('click', function () { socialLinksState.splice(idx, 1); renderSocialLinksEditor(); });
+                $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
+                    item.enabled = v;
+                    renderSocialLinksEditor();
+                }), $plat, $lblInp, $urlInp, $del);
+                $wrap.append($row);
+            });
+        }
+
+        function renderVideosEditor() {
+            var $wrap = $('#cfgVideosList').empty();
+            if (!videoHighlightsState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No replays/Shorts added yet.'));
+                return;
+            }
+            videoHighlightsState.forEach(function (item, idx) {
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom' + (item.enabled !== false ? '' : ' is-off'));
+                var $title = $('<input>').attr({ type: 'text', placeholder: 'Video title', maxlength: 70 })
+                    .addClass('uec-admin-input uec-ov-link-label-inp').val(item.title || '')
+                    .on('input', function () { item.title = $(this).val(); });
+                var $url = $('<input>').attr({ type: 'text', placeholder: 'YouTube / Shorts URL', maxlength: 220 })
+                    .addClass('uec-admin-input').css({ flex: 1, minWidth: '140px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.url || '').on('input', function () { item.url = $(this).val(); });
+                var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
+                    .on('click', function () { videoHighlightsState.splice(idx, 1); renderVideosEditor(); });
+                $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
+                    item.enabled = v;
+                    renderVideosEditor();
+                }), $title, $url, $del);
+                $wrap.append($row);
+            });
+        }
+
+        function renderBroadcastStreamsEditor() {
+            var $wrap = $('#bcStreamsList').empty();
+            if (!broadcastStreamsState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No streams added. Click "+ Add Stream" and paste YouTube Live or Twitch URLs.'));
+                return;
+            }
+            broadcastStreamsState.forEach(function (item, idx) {
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom' + (item.enabled !== false ? '' : ' is-off'));
+                var $lbl = $('<input>').attr({ type: 'text', placeholder: 'Stream label (e.g. Main Cast)', maxlength: 36 })
+                    .addClass('uec-admin-input uec-ov-link-label-inp').val(item.label || '')
+                    .on('input', function () { item.label = $(this).val(); });
+                var $url = $('<input>').attr({ type: 'text', placeholder: 'YouTube Live or Twitch URL', maxlength: 220 })
+                    .addClass('uec-admin-input').css({ flex: 1, minWidth: '140px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.url || '').on('input', function () { item.url = $(this).val(); });
+                var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
+                    .on('click', function () { broadcastStreamsState.splice(idx, 1); renderBroadcastStreamsEditor(); });
+                $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
+                    item.enabled = v;
+                    renderBroadcastStreamsEditor();
+                }), $lbl, $url, $del);
+                $wrap.append($row);
+            });
+        }
+
+        function renderBroadcastScheduleEditor() {
+            var $wrap = $('#bcScheduleList').empty();
+            if (!broadcastScheduleState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No scheduled matches yet. Click "+ Add Match" to list match timings & casters.'));
+                return;
+            }
+            broadcastScheduleState.forEach(function (item, idx) {
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom');
+                var $match = $('<input>').attr({ type: 'text', placeholder: 'Match 1 · Erangel', maxlength: 48 })
+                    .addClass('uec-admin-input').css({ width: '135px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.matchLabel || '').on('input', function () { item.matchLabel = $(this).val(); });
+                var $time = $('<input>').attr({ type: 'text', placeholder: '7:00 PM IST', maxlength: 36 })
+                    .addClass('uec-admin-input').css({ width: '105px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.timeLabel || '').on('input', function () { item.timeLabel = $(this).val(); });
+                var $casters = $('<input>').attr({ type: 'text', placeholder: 'Casters', maxlength: 60 })
+                    .addClass('uec-admin-input').css({ flex: 1, minWidth: '100px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.casters || '').on('input', function () { item.casters = $(this).val(); });
+                var $st = $('<select>').addClass('uec-admin-input').css({ width: '96px', padding: '4px 5px', fontSize: '12px' })
+                    .append($('<option>').val('Upcoming').text('Upcoming'), $('<option>').val('Live').text('Live'), $('<option>').val('Replay').text('Replay'))
+                    .val(item.status || 'Upcoming').on('change', function () { item.status = $(this).val(); });
+                var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
+                    .on('click', function () { broadcastScheduleState.splice(idx, 1); renderBroadcastScheduleEditor(); });
+                $row.append($match, $time, $casters, $st, $del);
+                $wrap.append($row);
+            });
+        }
+
+        function renderBroadcastArchivesEditor() {
+            var $wrap = $('#bcArchivesList').empty();
+            if (!broadcastArchivesState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No archived champions yet. Use "Archive Winner" in Stream Overlay or "+ Add Archive".'));
+                return;
+            }
+            broadcastArchivesState.forEach(function (item, idx) {
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom');
+                var $title = $('<input>').attr({ type: 'text', placeholder: 'Tournament Title', maxlength: 60 })
+                    .addClass('uec-admin-input').css({ width: '140px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.title || '').on('input', function () { item.title = $(this).val(); });
+                var $win = $('<input>').attr({ type: 'text', placeholder: 'Winner Squad', maxlength: 48 })
+                    .addClass('uec-admin-input').css({ width: '120px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.winnerTeam || '').on('input', function () { item.winnerTeam = $(this).val(); });
+                var $pts = $('<input>').attr({ type: 'number', min: 0, max: 9999, placeholder: 'Pts' })
+                    .addClass('uec-admin-input').css({ width: '62px', padding: '4px 5px', fontSize: '12px', textAlign: 'center' })
+                    .val(Number(item.totalPts || 0)).on('input', function () { item.totalPts = parseInt($(this).val(), 10) || 0; });
+                var $vod = $('<input>').attr({ type: 'text', placeholder: 'YouTube VOD URL', maxlength: 220 })
+                    .addClass('uec-admin-input').css({ flex: 1, minWidth: '120px', padding: '4px 7px', fontSize: '12px' })
+                    .val(item.vodUrl || '').on('input', function () { item.vodUrl = $(this).val(); });
+                var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
+                    .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
+                    .on('click', function () { broadcastArchivesState.splice(idx, 1); renderBroadcastArchivesEditor(); });
+                $row.append($title, $win, $pts, $vod, $del);
+                $wrap.append($row);
+            });
+        }
+
+        function renderNewsletterSubscribers(list) {
+            newsletterState = Array.isArray(list) ? list : [];
+            $('#uecNewsletterCount').text(newsletterState.length);
+            var $wrap = $('#uecNewsletterList').empty();
+            if (!newsletterState.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No newsletter signups yet.'));
+                return;
+            }
+            newsletterState.forEach(function (sub) {
+                var $item = $('<div>').addClass('uec-admin-row-item');
+                var $info = $('<div>').addClass('uec-admin-row-main').append(
+                    $('<strong>').text(sub.email || ''),
+                    $('<span>').addClass('uec-admin-row-sub').text((sub.source || 'site') + (sub.createdAt ? ' · ' + formatDate(sub.createdAt) : ''))
+                );
+                var $del = $('<button>').attr('type', 'button').addClass('uec-admin-btn uec-admin-btn-danger')
+                    .css({ padding: '4px 9px', fontSize: '11px' }).text('Remove')
+                    .on('click', function () {
+                        window.UECAuth.apiFetch('/api/admin/newsletter/' + encodeURIComponent(sub.id), { method: 'DELETE' })
+                            .then(function () {
+                                notify('Subscriber removed.');
+                                loadOverview();
+                            });
+                    });
+                $item.append($info, $del);
+                $wrap.append($item);
+            });
+        }
+
+        function saveBroadcastSettings() {
+            var payload = {
+                broadcastLiveEnabled: $('#bcLiveToggle').is(':checked'),
+                broadcastOverlayKey: $('#bcOverlayKey').val() || 'default',
+                broadcastStreams: broadcastStreamsState.map(function (s, i) {
+                    return {
+                        id: String(s.id || ('st-' + i)),
+                        label: $.trim(s.label || 'Stream ' + (i + 1)),
+                        url: $.trim(s.url || ''),
+                        enabled: s.enabled !== false
+                    };
+                }),
+                broadcastSchedule: broadcastScheduleState.map(function (m, i) {
+                    return {
+                        id: String(m.id || ('sc-' + i)),
+                        matchLabel: $.trim(m.matchLabel || ''),
+                        game: $.trim(m.game || 'BGMI'),
+                        timeLabel: $.trim(m.timeLabel || ''),
+                        casters: $.trim(m.casters || ''),
+                        status: String(m.status || 'Upcoming'),
+                        vodUrl: $.trim(m.vodUrl || '')
+                    };
+                }),
+                broadcastArchives: broadcastArchivesState.map(function (a, i) {
+                    return {
+                        id: String(a.id || ('ar-' + i)),
+                        title: $.trim(a.title || ''),
+                        game: $.trim(a.game || 'BGMI'),
+                        winnerTeam: $.trim(a.winnerTeam || ''),
+                        totalPts: Math.max(0, parseInt(a.totalPts, 10) || 0),
+                        kills: Math.max(0, parseInt(a.kills, 10) || 0),
+                        vodUrl: $.trim(a.vodUrl || ''),
+                        dateLabel: $.trim(a.dateLabel || '')
+                    };
+                })
+            };
+            $('#bcSaveBtn').prop('disabled', true).text('Saving...');
+            window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                if (!r.ok) {
+                    throw new Error('Failed');
+                }
+                notify('Broadcast settings published.');
+                loadOverview();
+            }).catch(function () {
+                notify('Could not save broadcast settings.');
+            }).finally(function () {
+                $('#bcSaveBtn').prop('disabled', false).text('Save Broadcast');
+            });
+        }
+
         function populateSettingsForm(cfg) {
             cfg = cfg || {};
             var enabled = cfg.chatEnabled !== false;
@@ -181,6 +442,21 @@ $(document).ready(function () {
             $('#cfgDiscordUrl').val(cfg.discordUrl || '');
             $('#cfgInstagramUrl').val(cfg.instagramUrl || '');
             $('#cfgYoutubeUrl').val(cfg.youtubeUrl || '');
+            $('#cfgDiscordServerId').val(cfg.discordServerId || '');
+            socialLinksState = Array.isArray(cfg.socialLinks) ? cfg.socialLinks.map(function (x) { return $.extend({}, x); }) : [];
+            videoHighlightsState = Array.isArray(cfg.videoHighlights) ? cfg.videoHighlights.map(function (x) { return $.extend({}, x); }) : [];
+            broadcastStreamsState = Array.isArray(cfg.broadcastStreams) ? cfg.broadcastStreams.map(function (x) { return $.extend({}, x); }) : [];
+            broadcastScheduleState = Array.isArray(cfg.broadcastSchedule) ? cfg.broadcastSchedule.map(function (x) { return $.extend({}, x); }) : [];
+            broadcastArchivesState = Array.isArray(cfg.broadcastArchives) ? cfg.broadcastArchives.map(function (x) { return $.extend({}, x); }) : [];
+            updateBroadcastLiveBadge(Boolean(cfg.broadcastLiveEnabled));
+            if ($('#bcOverlayKey option[value="' + String(cfg.broadcastOverlayKey || 'default').replace(/"/g, '') + '"]').length) {
+                $('#bcOverlayKey').val(cfg.broadcastOverlayKey || 'default');
+            }
+            renderSocialLinksEditor();
+            renderVideosEditor();
+            renderBroadcastStreamsEditor();
+            renderBroadcastScheduleEditor();
+            renderBroadcastArchivesEditor();
             $('#uecOverviewChatState').text(enabled ? 'Active for signed-in members' : 'Paused by admins');
             updateHeroPreview();
         }
@@ -676,6 +952,7 @@ $(document).ready(function () {
                     renderMembers(data.members, user.uid);
                     renderChatFeed($('#uecAdminMessages'), data.messages, 0);
                     renderChatFeed($('#uecOverviewRecentChat'), data.messages, 6);
+                    renderNewsletterSubscribers(data.newsletter);
                 })
                 .catch(function () {
                     notify('Unable to load admin data.');
@@ -776,7 +1053,26 @@ $(document).ready(function () {
                 contactEmail: $.trim($('#cfgContactEmail').val()),
                 discordUrl: $.trim($('#cfgDiscordUrl').val()),
                 instagramUrl: $.trim($('#cfgInstagramUrl').val()),
-                youtubeUrl: $.trim($('#cfgYoutubeUrl').val())
+                youtubeUrl: $.trim($('#cfgYoutubeUrl').val()),
+                discordServerId: $.trim($('#cfgDiscordServerId').val()),
+                socialLinks: socialLinksState.map(function (s, i) {
+                    return {
+                        id: String(s.id || ('soc-' + i)),
+                        platform: String(s.platform || 'discord'),
+                        label: $.trim(s.label || ''),
+                        description: $.trim(s.description || ''),
+                        url: $.trim(s.url || '#') || '#',
+                        enabled: s.enabled !== false
+                    };
+                }),
+                videoHighlights: videoHighlightsState.map(function (v, i) {
+                    return {
+                        id: String(v.id || ('vid-' + i)),
+                        title: $.trim(v.title || 'UEC Highlight'),
+                        url: $.trim(v.url || ''),
+                        enabled: v.enabled !== false
+                    };
+                })
             };
             window.UECAuth.apiFetch('/api/admin/settings', {
                 method: 'PUT',
@@ -1051,6 +1347,7 @@ $(document).ready(function () {
             ended: true
         };
         var overlayCustomLinks = [];
+        var activeLowerThirdState = { title: '', text: '', expiresAt: 0 };
 
         function copyTextToClipboard(text, message) {
             if (navigator.clipboard && text) {
@@ -1190,18 +1487,30 @@ $(document).ready(function () {
 
         function syncOverlayTournamentOptions(tournaments) {
             var $sel = $('#ovTournamentSelect');
+            var $bcSel = $('#bcOverlayKey');
             if (!$sel.length) {
                 return;
             }
             var prev = $sel.val() || activeOverlayKey || 'default';
+            var bcPrev = ($bcSel.length && $bcSel.val()) || (cachedOverview && cachedOverview.settings && cachedOverview.settings.broadcastOverlayKey) || 'default';
             $sel.empty().append($('<option>').val('default').text('Default Overlay'));
+            if ($bcSel.length) {
+                $bcSel.empty().append($('<option>').val('default').text('Default Overlay'));
+            }
             (tournaments || []).forEach(function (t) {
-                $sel.append($('<option>').val(String(t.id)).text((t.title || 'Tournament') + ' (' + (t.game || 'UEC') + ')'));
+                var lbl = (t.title || 'Tournament') + ' (' + (t.game || 'UEC') + ')';
+                $sel.append($('<option>').val(String(t.id)).text(lbl));
+                if ($bcSel.length) {
+                    $bcSel.append($('<option>').val(String(t.id)).text(lbl));
+                }
             });
             if ($sel.find('option[value="' + prev.replace(/"/g, '') + '"]').length) {
                 $sel.val(prev);
             } else if (tournaments && tournaments.length) {
                 $sel.val(String(tournaments[0].id));
+            }
+            if ($bcSel.length && $bcSel.find('option[value="' + String(bcPrev).replace(/"/g, '') + '"]').length) {
+                $bcSel.val(bcPrev);
             }
             activeOverlayKey = $sel.val() || 'default';
             updateOverlayLinkUi(activeOverlayKey);
@@ -1246,6 +1555,40 @@ $(document).ready(function () {
                 $kills.on('input', syncPts);
                 $place.on('input', syncPts);
 
+                var $addKillBtn = $('<button>')
+                    .attr({ type: 'button', title: 'Add 1 kill' })
+                    .addClass('uec-admin-btn')
+                    .css({ padding: '4px 7px', fontSize: '11px' })
+                    .text('+1K')
+                    .on('click', function () {
+                        $kills.val(Math.max(0, parseInt($kills.val(), 10) || 0) + 1);
+                        syncPts();
+                    });
+
+                var $rankPreset = $('<select>')
+                    .attr('title', 'Placement rank points')
+                    .addClass('uec-admin-input')
+                    .css({ width: '74px', padding: '4px', fontSize: '11px' })
+                    .append(
+                        $('<option>').val('').text('Rank'),
+                        $('<option>').val('10').text('#1 (10P)'),
+                        $('<option>').val('6').text('#2 (6P)'),
+                        $('<option>').val('5').text('#3 (5P)'),
+                        $('<option>').val('4').text('#4 (4P)'),
+                        $('<option>').val('3').text('#5 (3P)'),
+                        $('<option>').val('2').text('#6 (2P)'),
+                        $('<option>').val('1').text('#7-8 (1P)'),
+                        $('<option>').val('0').text('#9+ (0P)')
+                    )
+                    .on('change', function () {
+                        var ptsVal = $(this).val();
+                        if (ptsVal !== '') {
+                            $place.val(parseInt(ptsVal, 10) || 0);
+                            syncPts();
+                            $(this).val('');
+                        }
+                    });
+
                 var $del = $('<button>')
                     .attr({ type: 'button', title: 'Remove team' })
                     .addClass('uec-admin-btn uec-admin-btn-danger')
@@ -1259,8 +1602,8 @@ $(document).ready(function () {
                 $row.append(
                     $rank,
                     $name,
-                    $('<div>').addClass('uec-ov-field').append($('<span>').text('K'), $kills),
-                    $('<div>').addClass('uec-ov-field').append($('<span>').text('P'), $place),
+                    $('<div>').addClass('uec-ov-field').append($('<span>').text('K'), $kills, $addKillBtn),
+                    $('<div>').addClass('uec-ov-field').append($('<span>').text('P'), $place, $rankPreset),
                     $tot,
                     $del
                 );
@@ -1298,6 +1641,17 @@ $(document).ready(function () {
             if (ov.countdownSeconds > 0) {
                 $('#ovCountdownMins').val(Math.max(1, Math.round(Number(ov.countdownSeconds) / 60)));
             }
+            activeLowerThirdState = {
+                title: String(ov.lowerThirdTitle || ''),
+                text: String(ov.lowerThirdText || ''),
+                expiresAt: Number(ov.lowerThirdExpiresAt || 0)
+            };
+            if (activeLowerThirdState.title) {
+                $('#ovLtTitle').val(activeLowerThirdState.title);
+            }
+            if (activeLowerThirdState.expiresAt > Date.now() && activeLowerThirdState.text) {
+                $('#ovLtText').val(activeLowerThirdState.text);
+            }
             currentOverlayRows = Array.isArray(ov.rows) ? ov.rows.map(function (r) { return $.extend({}, r); }) : [];
             renderOverlayRowsEditor();
             var previewEl = document.getElementById('ovPreviewFrame');
@@ -1322,9 +1676,12 @@ $(document).ready(function () {
                 .catch(function () {});
         }
 
-        function saveOverlayToObs() {
+        function saveOverlayToObs(extraOpts) {
+            extraOpts = extraOpts || {};
             var scene = $('#ovScene').val() || 'standings';
             var timerMins = Math.max(0, parseInt($('#ovCountdownMins').val(), 10) || 0);
+            var ltTitle = $.trim($('#ovLtTitle').val()) || 'MVP ALERT';
+            var ltText = $.trim($('#ovLtText').val());
             var payload = {
                 title: $.trim($('#ovTitle').val()) || 'ESPORTS CUP',
                 subtitle: $.trim($('#ovSubtitle').val()) || 'STANDINGS',
@@ -1345,6 +1702,10 @@ $(document).ready(function () {
                         enabled: linkItem.enabled !== false
                     };
                 }),
+                lowerThirdTitle: extraOpts.clearLt ? '' : (extraOpts.ltDuration ? ltTitle : activeLowerThirdState.title),
+                lowerThirdText: extraOpts.clearLt ? '' : (extraOpts.ltDuration ? ltText : activeLowerThirdState.text),
+                lowerThirdDurationSec: extraOpts.ltDuration || 0,
+                lowerThirdExpiresAt: extraOpts.clearLt ? 0 : (extraOpts.ltDuration ? 0 : (activeLowerThirdState.expiresAt > Date.now() ? activeLowerThirdState.expiresAt : 0)),
                 rows: currentOverlayRows
                     .filter(function (r) { return $.trim(r.teamName || '').length > 0; })
                     .map(function (r) {
@@ -1413,7 +1774,74 @@ $(document).ready(function () {
                 notify('Could not import squads.');
             });
         });
-        $('#ovSaveBtn').on('click', saveOverlayToObs);
+        $('#ovSaveBtn').on('click', function () { saveOverlayToObs(); });
+        $('#ovSendLtBtn').on('click', function () {
+            if (!$.trim($('#ovLtText').val())) {
+                notify('Enter a banner message first.');
+                return;
+            }
+            saveOverlayToObs({ ltDuration: 10 });
+        });
+        $('#ovClearLtBtn').on('click', function () {
+            $('#ovLtText').val('');
+            saveOverlayToObs({ clearLt: true });
+        });
+        $('#ovArchiveWinnerBtn').on('click', function () {
+            if (!currentOverlayRows.length) {
+                notify('Add at least one squad before archiving.');
+                return;
+            }
+            var sorted = currentOverlayRows.slice().sort(function (a, b) {
+                var ta = (a.totalPts != null) ? Number(a.totalPts) : (Number(a.kills || 0) + Number(a.placePts || 0));
+                var tb = (b.totalPts != null) ? Number(b.totalPts) : (Number(b.kills || 0) + Number(b.placePts || 0));
+                return tb - ta;
+            });
+            var top = sorted[0];
+            broadcastArchivesState.unshift({
+                id: 'ar-' + Date.now(),
+                title: $.trim($('#ovTitle').val()) || 'ESPORTS CUP',
+                game: $.trim($('#ovGame').val()) || 'BGMI',
+                winnerTeam: String(top.teamName || 'CHAMPION').toUpperCase(),
+                totalPts: Number(top.totalPts != null ? top.totalPts : (Number(top.kills || 0) + Number(top.placePts || 0))),
+                kills: Number(top.kills || 0),
+                vodUrl: '',
+                dateLabel: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+            });
+            renderBroadcastArchivesEditor();
+            saveBroadcastSettings();
+        });
+
+        $('#cfgAddSocialBtn').on('click', function () {
+            socialLinksState.push({ id: 'soc-' + Date.now(), platform: 'whatsapp', label: 'WhatsApp Channel', description: 'Match alerts & updates', url: '', enabled: true });
+            renderSocialLinksEditor();
+        });
+        $('#cfgAddVideoBtn').on('click', function () {
+            videoHighlightsState.push({ id: 'vid-' + Date.now(), title: 'Match Highlights', url: '', enabled: true });
+            renderVideosEditor();
+        });
+        $('#uecCopyNewsletterBtn').on('click', function () {
+            if (!newsletterState.length) {
+                notify('No subscriber emails to copy.');
+                return;
+            }
+            copyTextToClipboard(newsletterState.map(function (s) { return s.email; }).join(', '), 'Subscriber emails copied.');
+        });
+        $('#bcLiveToggle').on('change', function () {
+            updateBroadcastLiveBadge($(this).is(':checked'));
+        });
+        $('#bcAddStreamBtn').on('click', function () {
+            broadcastStreamsState.push({ id: 'st-' + Date.now(), label: 'Stream ' + (broadcastStreamsState.length + 1), url: '', enabled: true });
+            renderBroadcastStreamsEditor();
+        });
+        $('#bcAddScheduleBtn').on('click', function () {
+            broadcastScheduleState.push({ id: 'sc-' + Date.now(), matchLabel: 'Match ' + (broadcastScheduleState.length + 1), game: 'BGMI', timeLabel: '7:00 PM IST', casters: '', status: 'Upcoming', vodUrl: '' });
+            renderBroadcastScheduleEditor();
+        });
+        $('#bcAddArchiveBtn').on('click', function () {
+            broadcastArchivesState.unshift({ id: 'ar-' + Date.now(), title: 'Esports Cup', game: 'BGMI', winnerTeam: '', totalPts: 0, kills: 0, vodUrl: '', dateLabel: '' });
+            renderBroadcastArchivesEditor();
+        });
+        $('#bcSaveBtn').on('click', saveBroadcastSettings);
         $('#ovQuickScenes').on('click', '[data-ov-scene]', function () {
             var targetScene = $(this).attr('data-ov-scene');
             if (targetScene) {
