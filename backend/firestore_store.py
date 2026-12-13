@@ -24,7 +24,7 @@ class FirestoreStore:
     def init(self) -> None:
         # Verify Firestore connection & seed initial site settings + team cards if missing
         settings_ref = self.client.collection("site_settings").document("public")
-        snap = settings_ref.get()
+        snap = settings_ref.get(retry=None, timeout=8.0)
         if not snap.exists:
             settings_ref.set(dict(DEFAULT_SITE_SETTINGS))
 

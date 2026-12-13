@@ -411,9 +411,15 @@ async def test_razorpay_tournament_payment_flow(tmp_path: Path, monkeypatch) -> 
         assert good_reg.status_code == 201
         reg = good_reg.json()["registration"]
         assert reg["paymentStatus"] == "Paid"
-        assert reg["status"] == "Approved"
+        assert reg["status"] == "Pending"
         assert reg["razorpayPaymentId"] == "pay_rzp_999"
         assert reg["amountPaise"] == 5000
+
+        # Approval is admin-only
+        assert (await p1.patch(f"/api/admin/registrations/{reg['id']}", json={"status": "Approved"})).status_code == 403
+        adm_approve = await adm.patch(f"/api/admin/registrations/{reg['id']}", json={"status": "Approved"})
+        assert adm_approve.status_code == 200
+        assert adm_approve.json()["registration"]["status"] == "Approved"
 
         # Standard /api/create-order & /api/verify-payment endpoints
         assert (await p1.post("/api/create-order", json={"amount": 50})).status_code == 400
@@ -670,11 +676,18 @@ async def test_room_credentials_schedule_whatsapp_and_post_release_verification(
         )
         free_tid = free_res.json()["tournament"]["id"]
 
-        # P1 completes paid Razorpay registration BEFORE release (Approved immediately)
+        # P1 completes paid Razorpay registration BEFORE release (starts Pending until Admin approves)
         p1_body = {"teamName": "Alpha", "captainIgn": "CapA", "inGameId": "111", "contact": "9876543210"}
         o1 = (await p1.post(f"/api/tournaments/{paid_tid}/razorpay-order", json=p1_body)).json()["orderId"]
         s1 = hmac.new(cfg.razorpay_key_secret.encode("utf-8"), f"{o1}|pay_1".encode("utf-8"), hashlib.sha256).hexdigest()
-        assert (await p1.post(f"/api/tournaments/{paid_tid}/register", json={**p1_body, "razorpayOrderId": o1, "razorpayPaymentId": "pay_1", "razorpaySignature": s1})).status_code == 201
+        p1_reg_res = await p1.post(
+            f"/api/tournaments/{paid_tid}/register",
+            json={**p1_body, "razorpayOrderId": o1, "razorpayPaymentId": "pay_1", "razorpaySignature": s1},
+        )
+        assert p1_reg_res.status_code == 201
+        p1_reg_data = p1_reg_res.json()["registration"]
+        assert p1_reg_data["status"] == "Pending"
+        assert (await adm.patch(f"/api/admin/registrations/{p1_reg_data['id']}", json={"status": "Approved"})).status_code == 200
 
         # P2 registers on Free tournament (starts Pending / unverified!)
         p2_body = {"teamName": "Beta", "captainIgn": "CapB", "inGameId": "222", "contact": "9123456789"}
@@ -909,7 +922,12 @@ async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) 
                 "broadcastOverlayKey": str(tid),
                 "broadcastStreams": [{"id": "s1", "label": "Main", "url": "https://youtu.be/dQw4w9WgXcQ", "enabled": True}],
                 "socialLinks": [{"id": "w1", "platform": "whatsapp", "label": "WA", "description": "Alerts", "url": "https://chat.whatsapp.com/test", "enabled": True}],
+                "upiScannerEnabled": True,
+                "upiId": "uec@okaxis",
+                "upiPayeeName": "UEC Cup",
             },
         )
         assert bc_res.status_code == 200
         assert bc_res.json()["settings"]["broadcastLiveEnabled"] is True
+        assert bc_res.json()["settings"]["upiScannerEnabled"] is True
+        assert bc_res.json()["settings"]["upiId"] == "uec@okaxis"

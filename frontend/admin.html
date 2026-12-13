@@ -408,6 +408,35 @@
                     </div>
 
                     <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel mb-4">
+                            <div class="uec-admin-panel-head flex-wrap">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                    <h4 class="mb-0">Temporary UPI Payment Scanner</h4>
+                                    <label class="uec-ov-master-wrap" title="Use dynamic UPI QR instead of Razorpay">
+                                        <input type="checkbox" id="cfgUpiScannerEnabled">
+                                        <span class="uec-ov-switch-track"></span>
+                                        <span id="cfgUpiBadge" class="uec-ov-master-badge is-off">OFF</span>
+                                    </label>
+                                </div>
+                                <button type="button" id="cfgSaveUpiBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                    Save UPI Scanner
+                                </button>
+                            </div>
+                            <div class="row">
+                                <div class="col-sm-6 mb-2">
+                                    <label class="uec-admin-label">Your UPI ID (PA)</label>
+                                    <input type="text" id="cfgUpiId" class="uec-admin-input" placeholder="e.g. uniteesports@okicici">
+                                </div>
+                                <div class="col-sm-6 mb-2">
+                                    <label class="uec-admin-label">Payee Display Name (PN)</label>
+                                    <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
+                                </div>
+                            </div>
+                            <p class="mb-0 mt-1" style="font-size: 12px; color: #8b94a7;">
+                                When <strong>ON</strong>, paid tournaments auto-generate a scannable UPI QR code matching each tournament&rsquo;s <strong>Entry Fee</strong> and collect UTR numbers instead of Razorpay.
+                            </p>
+                        </div>
+
                         <div class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
                                 <h4>Published Tournaments</h4>

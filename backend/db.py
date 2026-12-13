@@ -46,6 +46,9 @@ DEFAULT_SITE_SETTINGS: Dict[str, Any] = {
     "broadcastStreams": [],
     "broadcastSchedule": [],
     "broadcastArchives": [],
+    "upiScannerEnabled": False,
+    "upiId": "",
+    "upiPayeeName": "Unite Esports Community",
 }
 
 DEFAULT_TEAM_MEMBERS: List[Dict[str, str]] = [

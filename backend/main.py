@@ -155,6 +155,9 @@ class SiteSettingsUpdateRequest(BaseModel):
     broadcastStreams: Optional[List[BroadcastStreamPayload]] = None
     broadcastSchedule: Optional[List[BroadcastSchedulePayload]] = None
     broadcastArchives: Optional[List[BroadcastArchivePayload]] = None
+    upiScannerEnabled: Optional[bool] = None
+    upiId: Optional[str] = None
+    upiPayeeName: Optional[str] = None
 
 
 class TournamentCreateRequest(BaseModel):
@@ -882,7 +885,21 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         rzp_payment_id = body.razorpayPaymentId.strip()[:80]
         rzp_signature = body.razorpaySignature.strip()[:140]
 
-        if amount_paise > 0 and cfg.razorpay_enabled:
+        site_settings = store.get_site_settings()
+        upi_scanner_active = bool(
+            site_settings.get("upiScannerEnabled") and str(site_settings.get("upiId") or "").strip()
+        )
+
+        if amount_paise > 0 and upi_scanner_active:
+            payment_ref = fields["payment_ref"]
+            if not payment_ref:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Enter your UPI UTR / Transaction ID after scanning the QR code.",
+                )
+            payment_status = "Manual"
+            reg_status = "Pending"
+        elif amount_paise > 0 and cfg.razorpay_enabled:
             if not (rzp_order_id and rzp_payment_id and rzp_signature):
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -899,7 +916,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
             payment_ref = rzp_payment_id
             payment_status = "Paid"
-            reg_status = "Approved"
+            reg_status = "Pending"
         elif amount_paise == 0:
             payment_ref = fields["payment_ref"]
             payment_status = "Free"
@@ -1026,6 +1043,10 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             raw_updates["discordServerId"] = re.sub(r"[^0-9]", "", str(raw_updates["discordServerId"] or ""))[:32]
         if "broadcastOverlayKey" in raw_updates:
             raw_updates["broadcastOverlayKey"] = (str(raw_updates["broadcastOverlayKey"] or "default").strip()[:64]) or "default"
+        if "upiId" in raw_updates:
+            raw_updates["upiId"] = re.sub(r"\s+", "", str(raw_updates["upiId"] or ""))[:80]
+        if "upiPayeeName" in raw_updates:
+            raw_updates["upiPayeeName"] = str(raw_updates["upiPayeeName"] or "").strip()[:60] or "Unite Esports Community"
         updated = store.update_site_settings(raw_updates)
         invalidate_site_data_cache()
         if "chatEnabled" in raw_updates:

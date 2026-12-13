@@ -8839,11 +8839,70 @@ body.uec-admin-page {
   padding: 8px;
 }
 
-.uec-reg-qr-box img {
+.uec-reg-qr-box img,
+.uec-reg-qr-box.has-img svg {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.uec-upi-meta {
+  width: 220px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.uec-upi-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.uec-upi-id-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.uec-upi-copy-btn {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 7px;
+  background: rgba(252, 0, 2, 0.22);
+  color: #fdfdfd;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.uec-upi-app-link {
+  display: inline-block;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 5px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #34d399;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.uec-upi-app-link:hover {
+  background: rgba(16, 185, 129, 0.28);
+  color: #ecfdf5;
 }
 
 .uec-reg-qr-box span {

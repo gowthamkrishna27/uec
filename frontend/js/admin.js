@@ -457,6 +457,11 @@ $(document).ready(function () {
             renderBroadcastStreamsEditor();
             renderBroadcastScheduleEditor();
             renderBroadcastArchivesEditor();
+            var upiOn = Boolean(cfg.upiScannerEnabled);
+            $('#cfgUpiScannerEnabled').prop('checked', upiOn);
+            $('#cfgUpiBadge').toggleClass('is-on', upiOn).toggleClass('is-off', !upiOn).text(upiOn ? 'ON' : 'OFF');
+            $('#cfgUpiId').val(cfg.upiId || '');
+            $('#cfgUpiPayeeName').val(cfg.upiPayeeName || 'Unite Esports Community');
             $('#uecOverviewChatState').text(enabled ? 'Active for signed-in members' : 'Paused by admins');
             updateHeroPreview();
         }
@@ -1849,6 +1854,39 @@ $(document).ready(function () {
             renderBroadcastArchivesEditor();
         });
         $('#bcSaveBtn').on('click', saveBroadcastSettings);
+        $('#cfgUpiScannerEnabled').on('change', function () {
+            var on = $(this).is(':checked');
+            $('#cfgUpiBadge').toggleClass('is-on', on).toggleClass('is-off', !on).text(on ? 'ON' : 'OFF');
+        });
+        $('#cfgSaveUpiBtn').on('click', function () {
+            var upiEnabled = $('#cfgUpiScannerEnabled').is(':checked');
+            var upiId = $.trim($('#cfgUpiId').val());
+            var upiName = $.trim($('#cfgUpiPayeeName').val()) || 'Unite Esports Community';
+            if (upiEnabled && !upiId) {
+                notify('Enter your UPI ID first.');
+                $('#cfgUpiId').trigger('focus');
+                return;
+            }
+            var $btn = $(this).prop('disabled', true).text('Saving...');
+            window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    upiScannerEnabled: upiEnabled,
+                    upiId: upiId,
+                    upiPayeeName: upiName
+                })
+            }).then(function (r) {
+                if (!r.ok) {
+                    throw new Error('Failed');
+                }
+                notify(upiEnabled ? 'Temporary UPI Scanner enabled.' : 'Temporary UPI Scanner turned OFF.');
+                loadOverview();
+            }).catch(function () {
+                notify('Could not save UPI Scanner settings.');
+            }).finally(function () {
+                $btn.prop('disabled', false).text('Save UPI Scanner');
+            });
+        });
         $('#ovQuickScenes').on('click', '[data-ov-scene]', function () {
             var targetScene = $(this).attr('data-ov-scene');
             if (targetScene) {
