@@ -1023,17 +1023,7 @@
                 var qrSvg = generateQrSvg(upiInfo.upiUrl);
                 $('#uecRegQrHeading').text('SCAN & PAY · ' + formatRupees(upiInfo.feePaise));
                 $qrBox.addClass('has-img').html(qrSvg);
-                var $copyUpiBtn = $('<button>').attr('type', 'button').addClass('uec-upi-copy-btn').text('Copy')
-                    .on('click', function () {
-                        if (navigator.clipboard && upiInfo.upiId) {
-                            navigator.clipboard.writeText(upiInfo.upiId).then(function () {
-                                $copyUpiBtn.text('Copied');
-                                setTimeout(function () { $copyUpiBtn.text('Copy'); }, 1800);
-                            }).catch(function () {});
-                        }
-                    });
                 $upiMeta.append(
-                    $('<div>').addClass('uec-upi-id-row').append($('<span>').text(upiInfo.upiId), $copyUpiBtn),
                     $('<a>').addClass('uec-upi-app-link').attr('href', upiInfo.upiUrl).text('Pay ' + formatRupees(upiInfo.feePaise) + ' via UPI App')
                 ).show();
             } else if (qrSrc !== '#') {
