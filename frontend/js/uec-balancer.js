@@ -256,24 +256,28 @@
 
         function attempt() {
             var baseUrl = candidates[idx];
+            var hasFallback = idx + 1 < candidates.length;
             var started = Date.now();
-            return timedFetch(baseUrl + path, options, REQUEST_TIMEOUT_MS)
+            var req = hasFallback
+                ? timedFetch(baseUrl + path, options, REQUEST_TIMEOUT_MS)
+                : window.fetch(baseUrl + path, Object.assign({}, options || {}));
+            return req
                 .then(function (res) {
-                    if (isGatewayFailoverStatus(res.status) && idx + 1 < candidates.length) {
+                    if (isGatewayFailoverStatus(res.status) && hasFallback) {
                         reportFailure(baseUrl, 'HTTP ' + res.status);
                         idx += 1;
                         return attempt();
                     }
                     if (res.status < 500) {
                         if (pool.length > 1 && String(window.UEC_LB_STRATEGY || 'latency').toLowerCase() !== 'round-robin') {
-                            markHealthy(baseUrl, Date.now() - started);
+                            markHealthy(baseUrl, Date.now() - started, true);
                         }
                     }
                     return res;
                 })
                 .catch(function (err) {
                     reportFailure(baseUrl, err && err.message ? err.message : 'network');
-                    if (idx + 1 < candidates.length) {
+                    if (hasFallback) {
                         idx += 1;
                         return attempt();
                     }

@@ -1358,7 +1358,14 @@ $(document).ready(function () {
         }
 
         function getOverlayUrl(key, opts) {
-            var base = window.location.href.replace(/admin\.html.*$/i, 'overlay.html');
+            var loc = window.location;
+            var usesHtmlExt = /\.html$/i.test(loc.pathname || '') || loc.protocol === 'file:';
+            var target = usesHtmlExt ? '/overlay.html' : '/overlay';
+            var cleanHref = String(loc.href || '').split('?')[0].split('#')[0];
+            var base = cleanHref.replace(/\/admin(?:\.html)?(?:\/)?$/i, target);
+            if (base === cleanHref) {
+                base = (loc.origin || '') + target;
+            }
             var url = base + '?t=' + encodeURIComponent(key || 'default');
             if (opts && opts.scene) {
                 url += '&scene=' + encodeURIComponent(opts.scene);
