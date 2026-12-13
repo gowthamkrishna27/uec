@@ -795,8 +795,9 @@ async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) 
         assert r2.status_code == 201
         await adm.patch(f"/api/admin/registrations/{r1.json()['registration']['id']}", json={"status": "Approved"})
 
-        # Public overlay read before admin save auto-seeds only Approved squads
+        # Public overlay read before admin save starts OFF and auto-seeds Approved squads
         ov_init = (await p1.get(f"/api/overlay/{tid}")).json()["overlay"]
+        assert ov_init["visible"] is False
         assert ov_init["title"] == "ESPORTS CUP"
         assert [r["teamName"] for r in ov_init["rows"]] == ["Blitz Squadron"]
 
@@ -845,7 +846,29 @@ async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) 
 
         pause_res = await adm.put(
             f"/api/admin/overlay/{tid}",
-            json={"scene": "paused", "rows": synced["rows"]},
+            json={
+                "scene": "paused",
+                "visible": False,
+                "sceneToggles": {"hud": False, "standings": True},
+                "customLinks": [
+                    {"id": "caster-1", "label": "Caster HUD", "scene": "hud", "enabled": True},
+                    {"id": "caster-2", "label": "Backup", "scene": "invalid-scene", "enabled": False},
+                ],
+                "rows": synced["rows"],
+            },
         )
         assert pause_res.status_code == 200
-        assert pause_res.json()["overlay"]["scene"] == "paused"
+        pause_ov = pause_res.json()["overlay"]
+        assert pause_ov["scene"] == "paused"
+        assert pause_ov["visible"] is False
+        assert pause_ov["sceneToggles"]["hud"] is False
+        assert pause_ov["sceneToggles"]["standings"] is True
+        assert pause_ov["customLinks"][0]["id"] == "caster-1"
+        assert pause_ov["customLinks"][1]["scene"] == "auto"
+        assert pause_ov["customLinks"][1]["enabled"] is False
+
+        # Re-syncing squads keeps Master ON/OFF, sceneToggles, and customLinks intact
+        resynced = (await adm.post(f"/api/admin/overlay/{tid}/sync-squads")).json()["overlay"]
+        assert resynced["visible"] is False
+        assert resynced["sceneToggles"]["hud"] is False
+        assert len(resynced["customLinks"]) == 2

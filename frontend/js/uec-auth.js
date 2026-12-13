@@ -35,10 +35,15 @@
         return '';
     }
 
-    var API_BASE = resolveApiBase();
+    function getApiBase() {
+        if (window.UECBalancer && typeof window.UECBalancer.getActiveBase === 'function') {
+            return window.UECBalancer.getActiveBase();
+        }
+        return resolveApiBase();
+    }
 
     function getStoredToken() {
-        if (!API_BASE) {
+        if (!getApiBase()) {
             return '';
         }
         try {
@@ -49,7 +54,7 @@
     }
 
     function setStoredToken(token) {
-        if (!API_BASE) {
+        if (!getApiBase()) {
             return;
         }
         try {
@@ -62,8 +67,12 @@
     }
 
     function getWsBase() {
-        if (API_BASE) {
-            return API_BASE.replace(/^http/i, 'ws');
+        if (window.UECBalancer && typeof window.UECBalancer.getWsBase === 'function') {
+            return window.UECBalancer.getWsBase();
+        }
+        var active = getApiBase();
+        if (active) {
+            return active.replace(/^http/i, 'ws');
         }
         var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         return proto + '//' + window.location.host;
@@ -81,7 +90,10 @@
             headers.Authorization = 'Bearer ' + token;
         }
         opts.headers = headers;
-        return fetch(API_BASE + path, opts);
+        if (window.UECBalancer && typeof window.UECBalancer.fetch === 'function') {
+            return window.UECBalancer.fetch(path, opts);
+        }
+        return fetch(getApiBase() + path, opts);
     }
 
     function showToast(message) {
@@ -390,9 +402,7 @@
     }
 
     window.UECAuth = {
-        getApiBase: function () {
-            return API_BASE;
-        },
+        getApiBase: getApiBase,
         getWsBase: getWsBase,
         apiFetch: apiFetch,
         getUser: function () {

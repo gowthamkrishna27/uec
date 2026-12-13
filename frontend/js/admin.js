@@ -1029,12 +1029,63 @@ $(document).ready(function () {
         });
 
         // --- OBS Stream Overlay Controller ---
+        var OVERLAY_SCENE_DEFS = [
+            { key: 'starting', label: 'Starting Soon' },
+            { key: 'standings', label: 'Standings Board' },
+            { key: 'hud', label: 'Live Match HUD' },
+            { key: 'paused', label: 'Stream Paused' },
+            { key: 'brb', label: 'Be Right Back' },
+            { key: 'winner', label: '#1 Winner' },
+            { key: 'ended', label: 'Outro / Ended' }
+        ];
         var activeOverlayKey = 'default';
         var currentOverlayRows = [];
+        var overlayVisible = false;
+        var overlaySceneToggles = {
+            starting: true,
+            standings: true,
+            hud: true,
+            paused: true,
+            brb: true,
+            winner: true,
+            ended: true
+        };
+        var overlayCustomLinks = [];
 
-        function getOverlayUrl(key) {
+        function copyTextToClipboard(text, message) {
+            if (navigator.clipboard && text) {
+                navigator.clipboard.writeText(text).then(function () {
+                    notify(message || 'Copied to clipboard.');
+                }).catch(function () {});
+            }
+        }
+
+        function getOverlayUrl(key, opts) {
             var base = window.location.href.replace(/admin\.html.*$/i, 'overlay.html');
-            return base + '?t=' + encodeURIComponent(key || 'default');
+            var url = base + '?t=' + encodeURIComponent(key || 'default');
+            if (opts && opts.scene) {
+                url += '&scene=' + encodeURIComponent(opts.scene);
+            }
+            if (opts && opts.link) {
+                url += '&link=' + encodeURIComponent(opts.link);
+            }
+            return url;
+        }
+
+        function updateMasterToggleUi(isOn) {
+            overlayVisible = Boolean(isOn);
+            $('#ovMasterToggle').prop('checked', overlayVisible);
+            $('#ovMasterStateBadge')
+                .toggleClass('is-on', overlayVisible)
+                .toggleClass('is-off', !overlayVisible)
+                .text(overlayVisible ? 'ON' : 'OFF');
+        }
+
+        function setPreviewTarget(url) {
+            var $frame = $('#ovPreviewFrame');
+            if ($frame.length && $frame.attr('src') !== url) {
+                $frame.attr({ src: url, 'data-key': String(activeOverlayKey) });
+            }
         }
 
         function updateOverlayLinkUi(key) {
@@ -1043,8 +1094,98 @@ $(document).ready(function () {
             $('#ovOpenLink').attr('href', url);
             var $frame = $('#ovPreviewFrame');
             if ($frame.length && $frame.attr('data-key') !== String(key)) {
-                $frame.attr({ src: url, 'data-key': String(key) });
+                setPreviewTarget(url);
             }
+            renderMultiLinksList();
+        }
+
+        function createLinkSwitch(isChecked, onToggle) {
+            var $label = $('<label>').addClass('uec-ov-switch').attr('title', 'ON / OFF');
+            var $inp = $('<input>').attr('type', 'checkbox').prop('checked', Boolean(isChecked)).on('change', function () {
+                onToggle($(this).is(':checked'));
+            });
+            return $label.append($inp, $('<span>').addClass('uec-ov-switch-track'));
+        }
+
+        function createLinkActionButtons(url, labelText, onRemove) {
+            var $actions = $('<div>').addClass('uec-ov-link-actions');
+            $actions.append(
+                $('<button>').attr({ type: 'button', title: 'Copy OBS link' }).addClass('uec-admin-btn').text('Copy').on('click', function () {
+                    copyTextToClipboard(url, labelText + ' link copied.');
+                }),
+                $('<a>').attr({ href: url, target: '_blank', rel: 'noopener noreferrer', title: 'Open link' }).addClass('uec-admin-btn').html('<i class="fas fa-external-link-alt"></i>')
+            );
+            if (typeof onRemove === 'function') {
+                $actions.append(
+                    $('<button>').attr({ type: 'button', title: 'Remove link' })
+                        .addClass('uec-admin-btn uec-admin-btn-danger')
+                        .html('&times;')
+                        .on('click', onRemove)
+                );
+            }
+            return $actions;
+        }
+
+        function renderMultiLinksList() {
+            var $wrap = $('#ovMultiLinksList');
+            if (!$wrap.length) {
+                return;
+            }
+            $wrap.empty();
+
+            OVERLAY_SCENE_DEFS.forEach(function (sDef) {
+                var isOn = overlaySceneToggles[sDef.key] !== false;
+                var url = getOverlayUrl(activeOverlayKey, { scene: sDef.key });
+                var $row = $('<div>').addClass('uec-ov-link-row' + (isOn ? '' : ' is-off'));
+                $row.append(
+                    createLinkSwitch(isOn, function (checked) {
+                        overlaySceneToggles[sDef.key] = checked;
+                        saveOverlayToObs();
+                    }),
+                    $('<span>').addClass('uec-ov-link-name').text(sDef.label),
+                    createLinkActionButtons(url, sDef.label)
+                );
+                $wrap.append($row);
+            });
+
+            overlayCustomLinks.forEach(function (linkItem, idx) {
+                var isOn = linkItem.enabled !== false;
+                var url = getOverlayUrl(activeOverlayKey, { link: linkItem.id });
+                var $row = $('<div>').addClass('uec-ov-link-row is-custom' + (isOn ? '' : ' is-off'));
+
+                var $nameInp = $('<input>')
+                    .attr({ type: 'text', maxlength: 48, placeholder: 'Link name' })
+                    .addClass('uec-admin-input uec-ov-link-label-inp')
+                    .val(linkItem.label || 'Custom Link')
+                    .on('change', function () {
+                        linkItem.label = $.trim($(this).val()) || 'Custom Link';
+                        saveOverlayToObs();
+                    });
+
+                var $sceneSel = $('<select>').addClass('uec-admin-input uec-ov-link-scene-sel')
+                    .append($('<option>').val('auto').text('Auto Sync'));
+                OVERLAY_SCENE_DEFS.forEach(function (sDef) {
+                    $sceneSel.append($('<option>').val(sDef.key).text(sDef.label));
+                });
+                $sceneSel.val(linkItem.scene || 'auto').on('change', function () {
+                    linkItem.scene = $(this).val() || 'auto';
+                    saveOverlayToObs();
+                });
+
+                $row.append(
+                    createLinkSwitch(isOn, function (checked) {
+                        linkItem.enabled = checked;
+                        saveOverlayToObs();
+                    }),
+                    $nameInp,
+                    $sceneSel,
+                    createLinkActionButtons(url, linkItem.label || 'Custom Link', function () {
+                        overlayCustomLinks.splice(idx, 1);
+                        saveOverlayToObs();
+                    })
+                );
+                $wrap.append($row);
+            });
         }
 
         function syncOverlayTournamentOptions(tournaments) {
@@ -1131,7 +1272,20 @@ $(document).ready(function () {
             if (!ov) {
                 return;
             }
-            var activeScene = ov.scene || 'standings';
+            var rawScene = String(ov.scene || 'standings').toLowerCase();
+            var isVisible = Boolean(ov.visible) && rawScene !== 'hidden';
+            var activeScene = rawScene === 'hidden' ? 'standings' : rawScene;
+            updateMasterToggleUi(isVisible);
+
+            var incomingToggles = (ov.sceneToggles && typeof ov.sceneToggles === 'object') ? ov.sceneToggles : {};
+            OVERLAY_SCENE_DEFS.forEach(function (sDef) {
+                overlaySceneToggles[sDef.key] = incomingToggles[sDef.key] !== false;
+            });
+            overlayCustomLinks = Array.isArray(ov.customLinks)
+                ? ov.customLinks.map(function (item) { return $.extend({}, item); })
+                : [];
+            renderMultiLinksList();
+
             $('#ovScene').val(activeScene);
             $('#ovQuickScenes [data-ov-scene]').removeClass('uec-admin-btn-primary');
             $('#ovQuickScenes [data-ov-scene="' + activeScene + '"]').addClass('uec-admin-btn-primary');
@@ -1178,9 +1332,19 @@ $(document).ready(function () {
                 game: $.trim($('#ovGame').val()) || 'BGMI',
                 scene: scene,
                 theme: $('#ovTheme').val() || 'transparent',
-                visible: scene !== 'hidden',
+                visible: overlayVisible,
                 ticker: $.trim($('#ovTicker').val()),
                 countdownSeconds: scene === 'starting' ? timerMins * 60 : 0,
+                sceneToggles: $.extend({}, overlaySceneToggles),
+                customLinks: overlayCustomLinks.map(function (linkItem) {
+                    return {
+                        id: String(linkItem.id || ''),
+                        label: $.trim(linkItem.label || 'Custom Link') || 'Custom Link',
+                        scene: String(linkItem.scene || 'auto'),
+                        theme: String(linkItem.theme || ''),
+                        enabled: linkItem.enabled !== false
+                    };
+                }),
                 rows: currentOverlayRows
                     .filter(function (r) { return $.trim(r.teamName || '').length > 0; })
                     .map(function (r) {
@@ -1216,12 +1380,22 @@ $(document).ready(function () {
             loadOverlayState(activeOverlayKey);
         });
         $('#ovCopyUrlBtn').on('click', function () {
-            var val = $('#ovObsUrl').val();
-            if (navigator.clipboard && val) {
-                navigator.clipboard.writeText(val).then(function () {
-                    notify('OBS Browser Source URL copied.');
-                }).catch(function () {});
-            }
+            copyTextToClipboard($('#ovObsUrl').val(), 'OBS Browser Source URL copied.');
+        });
+        $('#ovMasterToggle').on('change', function () {
+            updateMasterToggleUi($(this).is(':checked'));
+            saveOverlayToObs();
+        });
+        $('#ovAddCustomLinkBtn').on('click', function () {
+            var newId = 'src-' + Math.random().toString(36).slice(2, 7);
+            overlayCustomLinks.push({
+                id: newId,
+                label: 'Custom Link ' + (overlayCustomLinks.length + 1),
+                scene: 'auto',
+                theme: '',
+                enabled: true
+            });
+            saveOverlayToObs();
         });
         $('#ovAddRowBtn').on('click', function () {
             currentOverlayRows.push({ teamName: 'NEW SQUAD', kills: 0, placePts: 0, totalPts: 0, alive: 4 });

@@ -82,3 +82,20 @@ backend\.venv\Scripts\python.exe -m pytest backend\tests\test_app.py -v
 
 - **Backend (Render):** Configured in [render.yaml](render.yaml) (`rootDir: backend`, `startCommand: uvicorn asgi:app --host 0.0.0.0 --port $PORT --proxy-headers`).
 - **Frontend (Cloudflare Pages):** Deploy `frontend/` and inject your backend URL into `frontend/js/uec-config.js` via `UEC_API_BASE`.
+
+---
+
+## Multi-Backend Load Balancing & Failover
+
+To avoid cold-start stalls or single-instance slowdowns across free backend tiers:
+
+1. Deploy two or more backend instances pointing to the same **Cloud Firestore** database (`UEC_DB_BACKEND=firestore`) and sharing the **exact same** `UEC_SESSION_SECRET`, `UEC_ALLOW_ORIGINS`, and `UEC_ROOM_ENCRYPTION_KEY` environment variables.
+2. In [frontend/js/uec-config.js](frontend/js/uec-config.js) (or via your Cloudflare Pages `UEC_API_BASE` build variable), list multiple comma-separated URLs or set `window.UEC_API_BASES`:
+   ```js
+   window.UEC_API_BASES = [
+     'https://uec-backend-1.onrender.com',
+     'https://uec-backend-2.onrender.com'
+   ];
+   window.UEC_LB_STRATEGY = 'latency'; // 'latency' | 'round-robin' | 'failover'
+   ```
+3. [frontend/js/uec-balancer.js](frontend/js/uec-balancer.js) automatically probes `/api/health`, routes traffic to the fastest healthy server, places failing (`502`/`503`/`504` or unreachable) nodes on a `30s` cooldown, and retries on the next healthy node.

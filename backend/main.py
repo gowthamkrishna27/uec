@@ -159,6 +159,14 @@ class OverlayRowPayload(BaseModel):
     alive: int = 4
 
 
+class OverlayLinkPayload(BaseModel):
+    id: str
+    label: str = "Custom Overlay"
+    scene: str = "auto"
+    theme: str = ""
+    enabled: bool = True
+
+
 class OverlayUpdateRequest(BaseModel):
     title: str = "ESPORTS CUP"
     subtitle: str = "STANDINGS"
@@ -166,10 +174,12 @@ class OverlayUpdateRequest(BaseModel):
     game: str = "BGMI"
     scene: str = "standings"
     theme: str = "transparent"
-    visible: bool = True
+    visible: bool = False
     ticker: str = "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV"
     countdownSeconds: int = 0
     countdownEndsAt: int = 0
+    sceneToggles: Dict[str, bool] = {}
+    customLinks: List[OverlayLinkPayload] = []
     rows: List[OverlayRowPayload] = []
 
 
@@ -1141,9 +1151,51 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         await manager.broadcast({"type": "clear"})
         return {"cleared": count}
 
+    _OVERLAY_SCENE_KEYS = ("starting", "standings", "hud", "paused", "brb", "winner", "ended")
+
+    def _clean_scene_toggles(raw: Any) -> Dict[str, bool]:
+        source = raw if isinstance(raw, dict) else {}
+        return {k: bool(source.get(k, True)) for k in _OVERLAY_SCENE_KEYS}
+
+    def _clean_custom_links(raw: Any) -> List[Dict[str, Any]]:
+        allowed_link_scenes = ("auto",) + _OVERLAY_SCENE_KEYS
+        allowed_themes = ("", "transparent", "uec-stage", "cup-violet")
+        cleaned: List[Dict[str, Any]] = []
+        seen_ids = set()
+        for item in (raw or [])[:24]:
+            if isinstance(item, BaseModel):
+                data = item.model_dump()
+            elif isinstance(item, dict):
+                data = item
+            else:
+                continue
+            raw_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(data.get("id") or ""))[:32]
+            if not raw_id or raw_id in seen_ids:
+                continue
+            seen_ids.add(raw_id)
+            label = str(data.get("label") or "Custom Link").strip()[:48] or "Custom Link"
+            link_scene = str(data.get("scene") or "auto").strip().lower()
+            if link_scene not in allowed_link_scenes:
+                link_scene = "auto"
+            link_theme = str(data.get("theme") or "").strip().lower()
+            if link_theme not in allowed_themes:
+                link_theme = ""
+            cleaned.append(
+                {
+                    "id": raw_id,
+                    "label": label,
+                    "scene": link_scene,
+                    "theme": link_theme,
+                    "enabled": bool(data.get("enabled", True)),
+                }
+            )
+        return cleaned
+
     def _resolve_overlay_payload(store: StoreType, overlay_key: str) -> Dict[str, Any]:
         key = (overlay_key or "default").strip() or "default"
         saved = store.get_overlay_state(key)
+        saved["sceneToggles"] = _clean_scene_toggles(saved.get("sceneToggles"))
+        saved["customLinks"] = _clean_custom_links(saved.get("customLinks"))
         if int(saved.get("updatedAt", 0) or 0) == 0 and key != "default":
             t = store.get_tournament(key)
             if t:
@@ -1241,6 +1293,8 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 "ticker": body.ticker.strip()[:180],
                 "countdownSeconds": countdown_secs,
                 "countdownEndsAt": countdown_ends_at,
+                "sceneToggles": _clean_scene_toggles(body.sceneToggles),
+                "customLinks": _clean_custom_links(body.customLinks),
                 "rows": clean_rows,
             },
         )
@@ -1281,10 +1335,12 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 "game": current.get("game") or (str(t.get("game") or "BGMI") if t else "BGMI"),
                 "scene": current.get("scene") or "standings",
                 "theme": current.get("theme") or "transparent",
-                "visible": bool(current.get("visible", True)),
+                "visible": bool(current.get("visible", False)),
                 "ticker": current.get("ticker") or "UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV",
                 "countdownSeconds": int(current.get("countdownSeconds", 0) or 0),
                 "countdownEndsAt": int(current.get("countdownEndsAt", 0) or 0),
+                "sceneToggles": _clean_scene_toggles(current.get("sceneToggles")),
+                "customLinks": _clean_custom_links(current.get("customLinks")),
                 "rows": existing_rows[:32],
             },
         )

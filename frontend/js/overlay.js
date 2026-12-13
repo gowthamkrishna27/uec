@@ -20,6 +20,7 @@
     var overlayKey = (params.get('t') || params.get('tournament') || 'default').trim() || 'default';
     var forcedScene = (params.get('scene') || '').trim().toLowerCase();
     var forcedTheme = (params.get('theme') || '').trim().toLowerCase();
+    var forcedLinkId = (params.get('link') || '').trim();
 
     var stageEl = document.getElementById('uecObsStage');
     var ws = null;
@@ -58,13 +59,31 @@
         }
     }
 
+    function findCustomLink(data, linkId) {
+        if (!linkId || !data || !Array.isArray(data.customLinks)) {
+            return null;
+        }
+        for (var i = 0; i < data.customLinks.length; i++) {
+            if (String(data.customLinks[i] && data.customLinks[i].id || '') === linkId) {
+                return data.customLinks[i];
+            }
+        }
+        return null;
+    }
+
     function renderOverlay(data) {
         if (!data || !stageEl) {
             return;
         }
-        var scene = forcedScene || String(data.scene || 'standings').toLowerCase();
-        var theme = forcedTheme || String(data.theme || 'transparent').toLowerCase();
-        var visible = data.visible !== false && scene !== 'hidden';
+        var customLink = findCustomLink(data, forcedLinkId);
+        var linkScene = (customLink && customLink.scene && customLink.scene !== 'auto') ? String(customLink.scene).toLowerCase() : '';
+        var linkTheme = (customLink && customLink.theme) ? String(customLink.theme).toLowerCase() : '';
+        var scene = forcedScene || linkScene || String(data.scene || 'standings').toLowerCase();
+        var theme = forcedTheme || linkTheme || String(data.theme || 'transparent').toLowerCase();
+        var sceneToggles = (data.sceneToggles && typeof data.sceneToggles === 'object') ? data.sceneToggles : {};
+        var sceneEnabled = sceneToggles[scene] !== false;
+        var linkEnabled = forcedLinkId ? (customLink ? customLink.enabled !== false : false) : true;
+        var visible = Boolean(data.visible) && scene !== 'hidden' && sceneEnabled && linkEnabled;
 
         stageEl.className = 'uec-obs-stage theme-' + theme + ' scene-' + scene + (visible ? '' : ' is-hidden');
 
@@ -251,8 +270,11 @@
     }
 
     function fetchOverlay() {
-        var endpoint = API_BASE + '/api/overlay/' + encodeURIComponent(overlayKey);
-        return window.fetch(endpoint, { cache: 'no-store' })
+        var path = '/api/overlay/' + encodeURIComponent(overlayKey);
+        var req = (window.UECBalancer && typeof window.UECBalancer.fetch === 'function')
+            ? window.UECBalancer.fetch(path, { cache: 'no-store' })
+            : window.fetch(API_BASE + path, { cache: 'no-store' });
+        return req
             .then(function (r) { return r.ok ? r.json() : null; })
             .then(function (data) {
                 if (data && data.overlay) {
@@ -262,9 +284,19 @@
             .catch(function () {});
     }
 
-    function getWsUrl() {
-        if (API_BASE) {
-            return API_BASE.replace(/^http/i, 'ws') + '/ws/overlay';
+    function getActiveHttpBase() {
+        if (window.UECBalancer && typeof window.UECBalancer.getActiveBase === 'function') {
+            return window.UECBalancer.getActiveBase();
+        }
+        return API_BASE;
+    }
+
+    function getWsUrl(httpBase) {
+        if (window.UECBalancer && typeof window.UECBalancer.getWsBase === 'function') {
+            return window.UECBalancer.getWsBase(httpBase) + '/ws/overlay';
+        }
+        if (httpBase) {
+            return httpBase.replace(/^http/i, 'ws') + '/ws/overlay';
         }
         var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         return proto + '//' + window.location.host + '/ws/overlay';
@@ -277,11 +309,16 @@
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
             return;
         }
+        var usedBase = getActiveHttpBase();
+        var opened = false;
         try {
-            ws = new WebSocket(getWsUrl());
+            ws = new WebSocket(getWsUrl(usedBase));
         } catch (_err) {
             return;
         }
+        ws.onopen = function () {
+            opened = true;
+        };
         ws.onmessage = function (evt) {
             try {
                 var msg = JSON.parse(evt.data || '{}');
@@ -293,6 +330,9 @@
             } catch (_err) {}
         };
         ws.onclose = function () {
+            if (!opened && window.UECBalancer && typeof window.UECBalancer.reportFailure === 'function') {
+                window.UECBalancer.reportFailure(usedBase, 'ws-close');
+            }
             clearTimeout(reconnectTimer);
             reconnectTimer = setTimeout(connectWs, 3000);
         };

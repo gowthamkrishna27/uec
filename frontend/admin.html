@@ -572,7 +572,14 @@
                     <div class="col-lg-7 mb-4">
                         <div class="uec-admin-panel">
                             <div class="uec-admin-panel-head flex-wrap">
-                                <h4>OBS Browser Source &amp; Scene Control</h4>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                    <h4 class="mb-0">OBS Browser Source &amp; Scene Control</h4>
+                                    <label class="uec-ov-master-wrap" title="Master Overlay ON / OFF">
+                                        <input type="checkbox" id="ovMasterToggle">
+                                        <span class="uec-ov-switch-track"></span>
+                                        <span id="ovMasterStateBadge" class="uec-ov-master-badge is-off">OFF</span>
+                                    </label>
+                                </div>
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                                     <button type="button" id="ovSyncSquadsBtn" class="uec-admin-btn">
                                         <i class="fas fa-sync mr-1"></i>Import Approved Squads
@@ -591,7 +598,7 @@
                                     </select>
                                 </div>
                                 <div class="col-md-7 mb-3">
-                                    <label class="uec-admin-label">OBS Studio Browser Source URL (1920 &times; 1080)</label>
+                                    <label class="uec-admin-label">Main Auto-Sync OBS URL (1920 &times; 1080)</label>
                                     <div class="d-flex" style="gap: 8px;">
                                         <input type="text" id="ovObsUrl" class="uec-admin-input" readonly>
                                         <button type="button" id="ovCopyUrlBtn" class="uec-admin-btn" style="flex-shrink: 0;">Copy</button>
@@ -610,7 +617,6 @@
                                     <button type="button" class="uec-admin-btn" data-ov-scene="brb">BRB</button>
                                     <button type="button" class="uec-admin-btn" data-ov-scene="winner">Winner</button>
                                     <button type="button" class="uec-admin-btn" data-ov-scene="ended">Outro</button>
-                                    <button type="button" class="uec-admin-btn uec-admin-btn-danger" data-ov-scene="hidden">Hide</button>
                                 </div>
                             </div>
 
@@ -625,7 +631,6 @@
                                         <option value="hud">Live In-Game HUD</option>
                                         <option value="winner">#1 Winner Banner</option>
                                         <option value="ended">Stream Ended / Outro</option>
-                                        <option value="hidden">Hide Overlay</option>
                                     </select>
                                 </div>
                                 <div class="col-sm-6 col-md-3 mb-3">
@@ -664,6 +669,14 @@
                                     <input type="text" id="ovTicker" class="uec-admin-input" value="UNITE ESPORTS COMMUNITY · WWW.UEC.PAGES.DEV">
                                 </div>
                             </div>
+
+                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                                <h4>Source Links (ON / OFF)</h4>
+                                <button type="button" id="ovAddCustomLinkBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">
+                                    + Link
+                                </button>
+                            </div>
+                            <div id="ovMultiLinksList" class="uec-ov-links-list mb-3"></div>
 
                             <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
                                 <h4>Leaderboard Standings</h4>
@@ -737,6 +750,7 @@
     <script src="js/popper.min.js"></script>
     <script src="js/bootstrap.min.js"></script>
     <script src="js/uec-config.js"></script>
+    <script src="js/uec-balancer.js"></script>
     <script src="js/uec-auth.js"></script>
     <script src="js/admin.js"></script>
 </body>
