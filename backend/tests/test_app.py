@@ -25,6 +25,21 @@ def _make_settings(tmp_path: Path, project_id: str = "uec-test-project") -> Sett
     return cfg
 
 
+def test_razorpay_null_env_placeholders_ignored(monkeypatch) -> None:
+    monkeypatch.setenv("UEC_RAZORPAY_KEY_ID", "null")
+    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_fallback")
+    monkeypatch.setenv("UEC_RAZORPAY_KEY_SECRET", "None")
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "")
+    s_null = Settings()
+    assert s_null.razorpay_key_id == "rzp_test_fallback"
+    assert s_null.razorpay_key_secret == ""
+    assert s_null.razorpay_enabled is False
+
+    monkeypatch.setenv("UEC_RAZORPAY_KEY_SECRET", "sec_live_123")
+    s_ok = Settings()
+    assert s_ok.razorpay_enabled is True
+
+
 def test_store_interfaces_match() -> None:
     required_methods = [
         "init",

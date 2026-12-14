@@ -39,6 +39,15 @@ def _get_session_secret() -> str:
     return generated
 
 
+def _clean_env_val(*names: str) -> str:
+    """Return the first non-empty env value that is not a null/none placeholder."""
+    for name in names:
+        raw = (os.getenv(name) or "").strip()
+        if raw and raw.lower() not in ("null", "none", "undefined"):
+            return raw
+    return ""
+
+
 class Settings:
     def __init__(self) -> None:
         self.firebase_api_key: str = os.getenv("UEC_FIREBASE_API_KEY", "").strip()
@@ -93,12 +102,8 @@ class Settings:
             os.getenv("UEC_ALLOW_ORIGIN_REGEX", r"^https://([a-z0-9-]+\.)?uec\.pages\.dev$").strip() or None
         )
 
-        self.razorpay_key_id: str = (
-            os.getenv("UEC_RAZORPAY_KEY_ID") or os.getenv("RAZORPAY_KEY_ID") or ""
-        ).strip()
-        self.razorpay_key_secret: str = (
-            os.getenv("UEC_RAZORPAY_KEY_SECRET") or os.getenv("RAZORPAY_KEY_SECRET") or ""
-        ).strip()
+        self.razorpay_key_id: str = _clean_env_val("UEC_RAZORPAY_KEY_ID", "RAZORPAY_KEY_ID")
+        self.razorpay_key_secret: str = _clean_env_val("UEC_RAZORPAY_KEY_SECRET", "RAZORPAY_KEY_SECRET")
 
         self.room_encryption_key: str = os.getenv("UEC_ROOM_ENCRYPTION_KEY", "").strip()
         self.whatsapp_access_token: str = (

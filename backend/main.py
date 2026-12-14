@@ -890,16 +890,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             site_settings.get("upiScannerEnabled") and str(site_settings.get("upiId") or "").strip()
         )
 
-        if amount_paise > 0 and upi_scanner_active:
-            payment_ref = fields["payment_ref"]
-            if not payment_ref:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Enter your UPI UTR / Transaction ID after scanning the QR code.",
-                )
-            payment_status = "Manual"
-            reg_status = "Pending"
-        elif amount_paise > 0 and cfg.razorpay_enabled:
+        if amount_paise > 0 and cfg.razorpay_enabled:
             if not (rzp_order_id and rzp_payment_id and rzp_signature):
                 raise HTTPException(
                     status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -916,6 +907,15 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
             payment_ref = rzp_payment_id
             payment_status = "Paid"
+            reg_status = "Pending"
+        elif amount_paise > 0 and upi_scanner_active:
+            payment_ref = fields["payment_ref"]
+            if not payment_ref:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Enter your UPI UTR / Transaction ID after scanning the QR code.",
+                )
+            payment_status = "Manual"
             reg_status = "Pending"
         elif amount_paise == 0:
             payment_ref = fields["payment_ref"]

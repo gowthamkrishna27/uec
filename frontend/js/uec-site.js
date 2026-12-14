@@ -600,8 +600,18 @@
             '</svg>';
     }
 
+    function isRazorpayActiveFor(t) {
+        if (!t || !window.UECAuth || typeof window.UECAuth.getPaymentConfig !== 'function') {
+            return false;
+        }
+        var payCfg = window.UECAuth.getPaymentConfig() || {};
+        var keyId = $.trim(payCfg.razorpayKeyId || '');
+        var hasValidKey = Boolean(keyId && !/^(null|none|undefined)$/i.test(keyId));
+        return Boolean(payCfg.razorpayEnabled && hasValidKey && parseEntryFeePaise(t.entryFee) >= 100);
+    }
+
     function isUpiScannerActiveFor(t) {
-        if (!t || !latestSiteSettings) {
+        if (!t || !latestSiteSettings || isRazorpayActiveFor(t)) {
             return false;
         }
         return Boolean(
@@ -622,17 +632,6 @@
             '&am=' + encodeURIComponent(amountStr) +
             '&cu=INR&tn=' + encodeURIComponent(note);
         return { upiId: upiId, payee: payee, feePaise: feePaise, amountStr: amountStr, upiUrl: upiUrl };
-    }
-
-    function isRazorpayActiveFor(t) {
-        if (isUpiScannerActiveFor(t)) {
-            return false;
-        }
-        if (!t || !window.UECAuth || typeof window.UECAuth.getPaymentConfig !== 'function') {
-            return false;
-        }
-        var payCfg = window.UECAuth.getPaymentConfig() || {};
-        return Boolean(payCfg.razorpayEnabled && parseEntryFeePaise(t.entryFee) >= 100);
     }
 
     function submitRegistrationPayload(tournamentId, payload, $btn, idleLabel) {
@@ -914,8 +913,8 @@
             }
 
             var t = findTournamentById(activeModalTournamentId);
-            var useUpi = isUpiScannerActiveFor(t);
             var useRazorpay = isRazorpayActiveFor(t);
+            var useUpi = !useRazorpay && isUpiScannerActiveFor(t);
             var utrVal = $.trim($('#uecRegPaymentRef').val());
             if (useUpi && !utrVal) {
                 $('#uecRegPaymentRef').addClass('is-invalid').trigger('focus');
