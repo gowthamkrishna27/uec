@@ -127,6 +127,8 @@ class Settings:
         self.whatsapp_webhook_secret: str = (
             os.getenv("UEC_WHATSAPP_WEBHOOK_SECRET") or os.getenv("WHATSAPP_WEBHOOK_SECRET") or ""
         ).strip()
+        self.google_sheet_id: str = _clean_env_val("UEC_GOOGLE_SHEET_ID", "GOOGLE_SHEET_ID")
+        self.google_sheet_webhook_url: str = _clean_env_val("UEC_GOOGLE_SHEET_WEBHOOK_URL", "GOOGLE_SHEET_WEBHOOK_URL")
 
     @property
     def firebase_config(self) -> Dict[str, str]:

@@ -49,6 +49,11 @@ DEFAULT_SITE_SETTINGS: Dict[str, Any] = {
     "upiScannerEnabled": False,
     "upiId": "",
     "upiPayeeName": "Unite Esports Community",
+    "googleSheetUrl": "",
+    "googleSheetAutoSync": True,
+    "googleSheetWebhookUrl": "",
+    "googleSheetTournamentUrls": {},
+    "googleSheetSyncState": {},
 }
 
 DEFAULT_TEAM_MEMBERS: List[Dict[str, str]] = [

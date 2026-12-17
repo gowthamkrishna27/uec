@@ -449,12 +449,60 @@
 
             <!-- Tab: Registrations -->
             <section class="uec-admin-tab" id="tab-registrations">
+                <div class="uec-admin-panel mb-4">
+                    <div class="uec-admin-panel-head flex-wrap">
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                            <h4 class="mb-0">Linked Google Sheet (Approved Players)</h4>
+                            <label class="uec-ov-master-wrap" title="Auto-sync Approved squads to Google Sheet whenever a registration is approved, updated, or deleted">
+                                <input type="checkbox" id="cfgGoogleSheetAutoSync" checked>
+                                <span class="uec-ov-switch-track"></span>
+                                <span id="cfgSheetAutoBadge" class="uec-ov-master-badge is-on">AUTO</span>
+                            </label>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <a id="uecOpenLinkedSheetBtn" href="#" target="_blank" rel="noopener noreferrer" class="uec-admin-btn" style="display:none;">
+                                <i class="fas fa-external-link-alt mr-1"></i>Open Google Sheet
+                            </a>
+                            <button type="button" id="uecSyncSheetNowBtn" class="uec-admin-btn">
+                                <i class="fas fa-sync-alt mr-1"></i>Sync Now
+                            </button>
+                            <button type="button" id="cfgSaveSheetBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                Save &amp; Sync All
+                            </button>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-lg-7 mb-2">
+                            <label class="uec-admin-label">Master Google Sheet URL or Spreadsheet ID (creates 1 tab per tournament)</label>
+                            <input type="text" id="cfgGoogleSheetUrl" class="uec-admin-input" placeholder="https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit">
+                        </div>
+                        <div class="col-lg-5 mb-2">
+                            <label class="uec-admin-label">Apps Script Webhook URL (optional fallback)</label>
+                            <input type="text" id="cfgGoogleSheetWebhookUrl" class="uec-admin-input" placeholder="https://script.google.com/macros/s/.../exec">
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between flex-wrap mt-2" style="gap: 8px; font-size: 12px; color: #9aa3b5;">
+                        <div>
+                            Share your Google Sheet (<strong>Editor</strong> access) with:
+                            <code id="uecSheetServiceEmail" style="color: #fca5a5; user-select: all;">Loading service account...</code>
+                            <button type="button" id="uecCopySheetEmailBtn" class="uec-admin-btn ml-1" style="padding: 2px 8px; font-size: 11px;">Copy</button>
+                        </div>
+                        <span>Columns: S.No, Name, Phone, Email, Team, Captain IGN, UID, Roster, Payment Ref, Status &amp; timestamps</span>
+                    </div>
+                    <div id="uecSheetSyncStatusList" class="d-flex flex-wrap mt-2" style="gap: 8px;"></div>
+                </div>
+
                 <div class="uec-admin-panel">
-                    <div class="uec-admin-panel-head">
+                    <div class="uec-admin-panel-head flex-wrap">
                         <h4>Squad &amp; Player Registrations</h4>
-                        <button type="button" id="uecExportRegistrationsBtn" class="uec-admin-btn">
-                            <i class="fas fa-download mr-1"></i>Export CSV
-                        </button>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <button type="button" id="uecExportExcelBtn" class="uec-admin-btn">
+                                <i class="fas fa-file-excel mr-1"></i>Download Excel (.xlsx)
+                            </button>
+                            <button type="button" id="uecExportRegistrationsBtn" class="uec-admin-btn">
+                                <i class="fas fa-download mr-1"></i>Export CSV
+                            </button>
+                        </div>
                     </div>
                     <div class="row mb-3">
                         <div class="col-md-5 mb-2">

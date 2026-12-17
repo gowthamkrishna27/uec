@@ -37,6 +37,12 @@ from .room_service import (
     encrypt_room_secret,
     send_whatsapp_room_message,
 )
+from .sheets_service import (
+    build_approved_xlsx_bytes,
+    get_service_account_email,
+    normalize_google_sheet_url,
+    sync_tournament_to_google_sheet,
+)
 
 logger = logging.getLogger("uec.backend")
 
@@ -158,6 +164,18 @@ class SiteSettingsUpdateRequest(BaseModel):
     upiScannerEnabled: Optional[bool] = None
     upiId: Optional[str] = None
     upiPayeeName: Optional[str] = None
+    googleSheetUrl: Optional[str] = None
+    googleSheetAutoSync: Optional[bool] = None
+    googleSheetWebhookUrl: Optional[str] = None
+    googleSheetTournamentUrls: Optional[Dict[str, str]] = None
+
+
+class SheetSyncRequest(BaseModel):
+    tournamentId: str = ""
+
+
+class TournamentSheetUrlRequest(BaseModel):
+    sheetUrl: str = ""
 
 
 class TournamentCreateRequest(BaseModel):
@@ -589,6 +607,67 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             },
         }
 
+    async def _sync_tournament_sheet_safe(
+        store: StoreType, tournament_id: str, force: bool = False
+    ) -> Optional[Dict[str, Any]]:
+        tid = str(tournament_id or "").strip()
+        if not tid:
+            return None
+        site_settings = store.get_site_settings()
+        if not force and not bool(site_settings.get("googleSheetAutoSync", True)):
+            return None
+        per_t_urls = site_settings.get("googleSheetTournamentUrls") or {}
+        if not isinstance(per_t_urls, dict):
+            per_t_urls = {}
+        has_target = bool(
+            str(per_t_urls.get(tid) or "").strip()
+            or str(site_settings.get("googleSheetUrl") or "").strip()
+            or cfg.google_sheet_id
+            or str(site_settings.get("googleSheetWebhookUrl") or "").strip()
+            or cfg.google_sheet_webhook_url
+        )
+        if not has_target:
+            return None
+
+        tournaments = store.list_tournaments()
+        tournament = next((t for t in tournaments if str(t.get("id", "")) == tid), None)
+        if not tournament:
+            tournament = store.get_tournament(tid)
+        if not tournament:
+            return None
+
+        regs = store.list_registrations(tournament_id=tid, limit=2000)
+        sync_state = dict(site_settings.get("googleSheetSyncState") or {})
+        try:
+            res = await sync_tournament_to_google_sheet(
+                cfg=cfg,
+                site_settings=site_settings,
+                tournament=tournament,
+                all_tournaments=tournaments,
+                registrations=regs,
+            )
+            sync_state[tid] = res
+            store.update_site_settings({"googleSheetSyncState": sync_state})
+            return res
+        except Exception as exc:
+            err_msg = str(exc) or "Sync failed."
+            logger.warning("Google Sheet sync failed for tournament %s: %s", tid, err_msg)
+            prev = dict(sync_state.get(tid) or {})
+            prev.update(
+                {
+                    "ok": False,
+                    "tournamentId": tid,
+                    "lastError": err_msg[:260],
+                    "lastAttemptAt": int(time.time() * 1000),
+                }
+            )
+            sync_state[tid] = prev
+            try:
+                store.update_site_settings({"googleSheetSyncState": sync_state})
+            except Exception:
+                pass
+            return prev
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         get_store()
@@ -649,8 +728,13 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         if cached is not None and now < site_data_cache["expires_at"]:
             return cached
         store = get_store()
+        public_settings = {
+            k: v
+            for k, v in store.get_site_settings().items()
+            if not k.startswith("googleSheet")
+        }
         payload = {
-            "settings": store.get_site_settings(),
+            "settings": public_settings,
             "tournaments": store.list_tournaments(),
             "blog": store.list_blog_posts(),
             "team": store.list_team_members(),
@@ -949,6 +1033,8 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         except (TournamentNotFoundError, TournamentClosedError, DuplicateRegistrationError, SlotFullError) as exc:
             _raise_slot_http_error(exc)
         reg = await _dispatch_single_registration_if_released(store, reg)
+        if reg.get("status") == "Approved":
+            await _sync_tournament_sheet_safe(store, str(tournament["id"]), force=False)
         invalidate_site_data_cache()
         return {"registration": reg}
 
@@ -991,11 +1077,15 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                     "notifiedCount": notified_counts.get(str(t.get("id", "")), 0),
                 }
             )
+        admin_settings = store.get_site_settings()
+        if not admin_settings.get("googleSheetUrl") and cfg.google_sheet_id:
+            admin_settings["googleSheetUrl"] = normalize_google_sheet_url(cfg.google_sheet_id)
         return {
             "dbBackend": store.backend_name,
             "whatsappEnabled": cfg.whatsapp_enabled,
+            "googleSheetsServiceEmail": get_service_account_email(cfg),
             "stats": store.get_stats(),
-            "settings": store.get_site_settings(),
+            "settings": admin_settings,
             "tournaments": enriched_tournaments,
             "registrations": registrations,
             "blog": store.list_blog_posts(),
@@ -1047,6 +1137,42 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             raw_updates["upiId"] = re.sub(r"\s+", "", str(raw_updates["upiId"] or ""))[:80]
         if "upiPayeeName" in raw_updates:
             raw_updates["upiPayeeName"] = str(raw_updates["upiPayeeName"] or "").strip()[:60] or "Unite Esports Community"
+        if "googleSheetUrl" in raw_updates:
+            raw_url = str(raw_updates["googleSheetUrl"] or "").strip()
+            if raw_url:
+                normalized = normalize_google_sheet_url(raw_url)
+                if not normalized:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Enter a valid Google Sheets URL or Spreadsheet ID.",
+                    )
+                raw_updates["googleSheetUrl"] = normalized
+            else:
+                raw_updates["googleSheetUrl"] = ""
+        if "googleSheetWebhookUrl" in raw_updates:
+            wh = str(raw_updates["googleSheetWebhookUrl"] or "").strip()[:400]
+            if wh and not wh.lower().startswith(("https://", "http://")):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Webhook URL must start with https://.",
+                )
+            raw_updates["googleSheetWebhookUrl"] = wh
+        if "googleSheetTournamentUrls" in raw_updates:
+            raw_map = raw_updates.get("googleSheetTournamentUrls") or {}
+            clean_map: Dict[str, str] = {}
+            if isinstance(raw_map, dict):
+                for k, v in raw_map.items():
+                    v_str = str(v or "").strip()
+                    if not v_str:
+                        continue
+                    norm = normalize_google_sheet_url(v_str)
+                    if not norm:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Enter a valid Google Sheets URL or Spreadsheet ID.",
+                        )
+                    clean_map[str(k).strip()] = norm
+            raw_updates["googleSheetTournamentUrls"] = clean_map
         updated = store.update_site_settings(raw_updates)
         invalidate_site_data_cache()
         if "chatEnabled" in raw_updates:
@@ -1087,6 +1213,9 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Status must be Pending, Approved, or Rejected.",
             )
+        prev_reg = store.get_registration_by_id(reg_id)
+        if not prev_reg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
         if not store.update_registration_status(reg_id, status_clean):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
         notified = False
@@ -1095,8 +1224,12 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             if reg:
                 updated_reg = await _dispatch_single_registration_if_released(store, reg)
                 notified = int(updated_reg.get("roomNotifiedAt", 0) or 0) > 0
+        sheet_synced = False
+        if status_clean == "Approved" or prev_reg.get("status") == "Approved":
+            res = await _sync_tournament_sheet_safe(store, str(prev_reg.get("tournamentId", "")), force=False)
+            sheet_synced = bool(res and res.get("ok"))
         invalidate_site_data_cache()
-        return {"updated": True, "status": status_clean, "roomNotified": notified}
+        return {"updated": True, "status": status_clean, "roomNotified": notified, "sheetSynced": sheet_synced}
 
     @app.put("/api/admin/tournaments/{tournament_id}/room")
     async def admin_set_tournament_room(
@@ -1171,10 +1304,111 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
     async def admin_delete_registration(reg_id: str, request: Request) -> dict:
         store = get_store()
         require_admin(request, cfg)
-        if not store.delete_registration(reg_id):
+        existing = store.get_registration_by_id(reg_id)
+        if not existing or not store.delete_registration(reg_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        if existing.get("status") == "Approved":
+            await _sync_tournament_sheet_safe(store, str(existing.get("tournamentId", "")), force=False)
         invalidate_site_data_cache()
         return {"deleted": True}
+
+    @app.put("/api/admin/tournaments/{tournament_id}/sheet")
+    async def admin_set_tournament_sheet(
+        tournament_id: str, body: TournamentSheetUrlRequest, request: Request
+    ) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        tournament = store.get_tournament(tournament_id)
+        if not tournament:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        raw_url = (body.sheetUrl or "").strip()
+        site_settings = store.get_site_settings()
+        per_t_urls = dict(site_settings.get("googleSheetTournamentUrls") or {})
+        if raw_url:
+            normalized = normalize_google_sheet_url(raw_url)
+            if not normalized:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Enter a valid Google Sheets URL or Spreadsheet ID.",
+                )
+            per_t_urls[str(tournament_id)] = normalized
+        else:
+            per_t_urls.pop(str(tournament_id), None)
+        store.update_site_settings({"googleSheetTournamentUrls": per_t_urls})
+        sync_res = await _sync_tournament_sheet_safe(store, str(tournament_id), force=True)
+        return {
+            "tournamentId": str(tournament_id),
+            "sheetUrl": per_t_urls.get(str(tournament_id), ""),
+            "syncResult": sync_res,
+        }
+
+    @app.post("/api/admin/sheets/sync")
+    async def admin_sync_google_sheets(body: SheetSyncRequest, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        site_settings = store.get_site_settings()
+        tournaments = store.list_tournaments()
+        target_tid = (body.tournamentId or "").strip()
+
+        if target_tid:
+            selected = [t for t in tournaments if str(t.get("id", "")) == target_tid]
+            if not selected:
+                t_single = store.get_tournament(target_tid)
+                if not t_single:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+                selected = [t_single]
+        else:
+            selected = tournaments
+
+        results: List[Dict[str, Any]] = []
+        synced_count = 0
+        failed_count = 0
+        for t in selected:
+            res = await _sync_tournament_sheet_safe(store, str(t.get("id", "")), force=True)
+            if res is None:
+                res = {"ok": False, "tournamentId": str(t.get("id", "")), "lastError": "No linked Google Sheet URL configured."}
+            results.append(res)
+            if res.get("ok"):
+                synced_count += 1
+            else:
+                failed_count += 1
+
+        if not selected:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Create at least one tournament before syncing.",
+            )
+
+        updated_settings = store.get_site_settings()
+        return {
+            "ok": failed_count == 0,
+            "syncedCount": synced_count,
+            "failedCount": failed_count,
+            "results": results,
+            "syncState": updated_settings.get("googleSheetSyncState") or {},
+        }
+
+    @app.get("/api/admin/registrations/export.xlsx")
+    async def admin_export_approved_xlsx(request: Request, tournamentId: str = "") -> Response:
+        store = get_store()
+        require_admin(request, cfg)
+        tournaments = store.list_tournaments()
+        regs = store.list_registrations(tournament_id=tournamentId.strip() or None, limit=2000)
+        xlsx_bytes = build_approved_xlsx_bytes(
+            tournaments=tournaments,
+            registrations=regs,
+            tournament_id_filter=tournamentId.strip(),
+        )
+        filename = (
+            f"uec-approved-tournament-{re.sub(r'[^a-zA-Z0-9_-]', '', tournamentId)}.xlsx"
+            if tournamentId.strip()
+            else "uec-approved-players.xlsx"
+        )
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.patch("/api/admin/tournaments/{tournament_id}")
     async def admin_patch_tournament(tournament_id: str, body: TournamentStatusRequest, request: Request) -> dict:

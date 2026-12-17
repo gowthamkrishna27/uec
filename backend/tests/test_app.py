@@ -941,3 +941,192 @@ async def test_obs_stream_overlay_sync_and_sorting(tmp_path: Path, monkeypatch) 
         assert bc_res.json()["settings"]["broadcastLiveEnabled"] is True
         assert bc_res.json()["settings"]["upiScannerEnabled"] is True
         assert bc_res.json()["settings"]["upiId"] == "uec@okaxis"
+
+
+def test_sheets_helpers_and_xlsx_export() -> None:
+    import io
+    import zipfile
+    from backend.sheets_service import (
+        APPROVED_SHEET_HEADERS,
+        build_approved_rows_for_tournament,
+        build_approved_xlsx_bytes,
+        build_tournament_tab_titles,
+        extract_google_sheet_id,
+        normalize_google_sheet_url,
+    )
+
+    sheet_id = "1AbCDefGhIjKlMnOpQrStUvWxYz0123456789abcd"
+    assert extract_google_sheet_id(f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit#gid=0") == sheet_id
+    assert extract_google_sheet_id(sheet_id) == sheet_id
+    assert extract_google_sheet_id("not-a-valid-sheet") == ""
+    assert normalize_google_sheet_url(sheet_id) == f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit"
+
+    tabs = build_tournament_tab_titles([
+        {"id": "1", "title": "BGMI: Cup [S1]"},
+        {"id": "2", "title": "BGMI: Cup [S1]"},
+    ])
+    assert tabs["1"] != tabs["2"]
+    assert ":" not in tabs["1"] and "[" not in tabs["1"]
+
+    tournaments = [{"id": "1", "title": "BGMI Cup", "game": "BGMI", "schedule": "Sun 8 PM", "prize": "₹1000", "entryFee": "₹50"}]
+    regs = [
+        {
+            "id": "10",
+            "tournamentId": "1",
+            "tournamentTitle": "BGMI Cup",
+            "game": "BGMI",
+            "uid": "u1",
+            "userName": "Alice",
+            "userEmail": "alice@uec.gg",
+            "teamName": "Team Alpha",
+            "captainIgn": "AlphaCap",
+            "inGameId": "5123456",
+            "squadPlayers": "P1, P2, P3, P4",
+            "contact": "+919876543210",
+            "paymentRef": "pay_123",
+            "paymentStatus": "Paid",
+            "razorpayOrderId": "order_1",
+            "razorpayPaymentId": "pay_123",
+            "amountPaise": 5000,
+            "status": "Approved",
+            "roomNotifiedAt": 0,
+            "createdAt": 1700000000000,
+        },
+        {
+            "id": "11",
+            "tournamentId": "1",
+            "status": "Pending",
+            "teamName": "Team Pending",
+            "captainIgn": "PendCap",
+            "createdAt": 1700000005000,
+        },
+    ]
+    rows = build_approved_rows_for_tournament(tournaments[0], regs)
+    assert len(rows) == 1
+    assert APPROVED_SHEET_HEADERS[:5] == ["S.No", "Name", "Phone", "Email", "Team Name"]
+    assert rows[0][0] == 1
+    assert rows[0][1] == "Alice"
+    assert rows[0][2] == "+919876543210"
+    assert rows[0][3] == "alice@uec.gg"
+    assert rows[0][4] == "Team Alpha"
+    assert rows[0][13] == 50.0
+
+    xlsx_bytes = build_approved_xlsx_bytes(tournaments, regs)
+    with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+        names = set(zf.namelist())
+        assert "[Content_Types].xml" in names
+        assert "xl/workbook.xml" in names
+        assert "xl/worksheets/sheet1.xml" in names
+        sheet_xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        assert "Team Alpha" in sheet_xml
+        assert "Team Pending" not in sheet_xml
+
+
+@pytest.mark.asyncio
+async def test_linked_sheet_autosync_and_excel_export_endpoints(tmp_path: Path, monkeypatch) -> None:
+    import io
+    import zipfile
+    from backend import sheets_service
+
+    monkeypatch.setattr(
+        main_module,
+        "verify_firebase_id_token",
+        lambda token, cfg: {
+            "uid": "admin_1" if token == "admin-tok" else "player_1",
+            "name": "Admin" if token == "admin-tok" else "Captain One",
+            "email": "admin@uec.gg" if token == "admin-tok" else "cap1@uec.gg",
+            "photoURL": "",
+        },
+    )
+
+    synced_calls = []
+
+    async def fake_post_webhook(webhook_url, tournament, tab_title, sheet_id, rows):
+        synced_calls.append({
+            "webhookUrl": webhook_url,
+            "tournamentId": str(tournament["id"]),
+            "tabTitle": tab_title,
+            "sheetId": sheet_id,
+            "rows": rows,
+        })
+
+    monkeypatch.setattr(sheets_service, "_post_webhook_sync", fake_post_webhook)
+
+    app = main_module.create_app(_make_settings(tmp_path))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+               httpx.AsyncClient(transport=transport, base_url="http://testserver") as plr:
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "admin-tok"})).status_code == 200
+        assert (await plr.post("/api/auth/firebase", json={"id_token": "player-tok"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "UEC Winter Cup", "game": "BGMI", "status": "Open", "entryFee": "Free", "maxSlots": 16},
+        )
+        assert t_res.status_code == 201
+        tid = t_res.json()["tournament"]["id"]
+
+        # Configure webhook-mode Google Sheet sync (without hitting external Google API)
+        cfg_res = await adm.put(
+            "/api/admin/settings",
+            json={
+                "googleSheetUrl": "",
+                "googleSheetWebhookUrl": "https://script.google.com/macros/s/test-sheet/exec",
+                "googleSheetAutoSync": True,
+            },
+        )
+        assert cfg_res.status_code == 200
+
+        # Ensure private googleSheet* settings are stripped from public /api/site-data
+        pub_data = (await plr.get("/api/site-data")).json()
+        assert not any(k.startswith("googleSheet") for k in pub_data["settings"].keys())
+
+        reg_res = await plr.post(
+            f"/api/tournaments/{tid}/register",
+            json={
+                "teamName": "Valkyrie Squad",
+                "captainIgn": "ValkCap",
+                "inGameId": "599887766",
+                "squadPlayers": "ValkCap, Valk2, Valk3, Valk4",
+                "contact": "9876543210",
+            },
+        )
+        assert reg_res.status_code == 201
+        reg_id = reg_res.json()["registration"]["id"]
+        # Pending registration must not trigger Approved sheet sync yet
+        assert len(synced_calls) == 0
+
+        # Approving registration triggers auto-sync with the Approved player
+        patch_res = await adm.patch(f"/api/admin/registrations/{reg_id}", json={"status": "Approved"})
+        assert patch_res.status_code == 200
+        assert patch_res.json()["sheetSynced"] is True
+        assert len(synced_calls) == 1
+        assert synced_calls[-1]["tabTitle"] == "UEC Winter Cup"
+        assert len(synced_calls[-1]["rows"]) == 1
+        assert synced_calls[-1]["rows"][0][1] == "Captain One"
+        assert synced_calls[-1]["rows"][0][2] == "9876543210"
+        assert synced_calls[-1]["rows"][0][3] == "cap1@uec.gg"
+        assert synced_calls[-1]["rows"][0][4] == "Valkyrie Squad"
+
+        # Download Excel (.xlsx) endpoint returns valid multi-tab workbook with Approved squad
+        xlsx_res = await adm.get(f"/api/admin/registrations/export.xlsx?tournamentId={tid}")
+        assert xlsx_res.status_code == 200
+        assert "spreadsheetml.sheet" in xlsx_res.headers["content-type"]
+        with zipfile.ZipFile(io.BytesIO(xlsx_res.content), "r") as zf:
+            xml = zf.read("xl/worksheets/sheet1.xml").decode("utf-8")
+            assert "Valkyrie Squad" in xml
+            assert "9876543210" in xml
+
+        # Rejecting/unapproving registration re-syncs with 0 approved rows
+        rej_res = await adm.patch(f"/api/admin/registrations/{reg_id}", json={"status": "Rejected"})
+        assert rej_res.status_code == 200
+        assert rej_res.json()["sheetSynced"] is True
+        assert len(synced_calls) == 2
+        assert len(synced_calls[-1]["rows"]) == 0
+
+        # Manual sync endpoint works
+        manual_res = await adm.post("/api/admin/sheets/sync", json={"tournamentId": tid})
+        assert manual_res.status_code == 200
+        assert manual_res.json()["ok"] is True
+        assert manual_res.json()["syncedCount"] == 1
+

@@ -462,8 +462,72 @@ $(document).ready(function () {
             $('#cfgUpiBadge').toggleClass('is-on', upiOn).toggleClass('is-off', !upiOn).text(upiOn ? 'ON' : 'OFF');
             $('#cfgUpiId').val(cfg.upiId || '');
             $('#cfgUpiPayeeName').val(cfg.upiPayeeName || 'Unite Esports Community');
+
+            var sheetAuto = cfg.googleSheetAutoSync !== false;
+            $('#cfgGoogleSheetAutoSync').prop('checked', sheetAuto);
+            $('#cfgSheetAutoBadge').toggleClass('is-on', sheetAuto).toggleClass('is-off', !sheetAuto).text(sheetAuto ? 'AUTO' : 'MANUAL');
+            $('#cfgGoogleSheetUrl').val(cfg.googleSheetUrl || '');
+            $('#cfgGoogleSheetWebhookUrl').val(cfg.googleSheetWebhookUrl || '');
+            var openUrl = $.trim(cfg.googleSheetUrl || '');
+            if (openUrl) {
+                $('#uecOpenLinkedSheetBtn').attr('href', openUrl).show();
+            } else {
+                $('#uecOpenLinkedSheetBtn').attr('href', '#').hide();
+            }
+            var svcEmail = (cachedOverview && cachedOverview.googleSheetsServiceEmail) || '';
+            $('#uecSheetServiceEmail').text(svcEmail || 'Not available (using SQLite / no serviceAccountKey)');
+            renderSheetSyncSummary();
+
             $('#uecOverviewChatState').text(enabled ? 'Active for signed-in members' : 'Paused by admins');
             updateHeroPreview();
+        }
+
+        function renderSheetSyncSummary() {
+            var $wrap = $('#uecSheetSyncStatusList').empty();
+            var cfg = (cachedOverview && cachedOverview.settings) ? cachedOverview.settings : {};
+            var tournaments = (cachedOverview && Array.isArray(cachedOverview.tournaments)) ? cachedOverview.tournaments : [];
+            var syncState = (cfg.googleSheetSyncState && typeof cfg.googleSheetSyncState === 'object') ? cfg.googleSheetSyncState : {};
+            var perUrls = (cfg.googleSheetTournamentUrls && typeof cfg.googleSheetTournamentUrls === 'object') ? cfg.googleSheetTournamentUrls : {};
+            if (!tournaments.length) {
+                return;
+            }
+            tournaments.forEach(function (t) {
+                var tid = String(t.id || '');
+                var st = syncState[tid] || {};
+                var customUrl = perUrls[tid] || '';
+                var targetUrl = st.sheetUrl || customUrl || cfg.googleSheetUrl || '';
+                var badgeText = t.title + ': ';
+                if (st.lastError) {
+                    badgeText += 'Error - ' + st.lastError;
+                } else if (st.ok) {
+                    var ts = st.lastSyncedAt ? new Date(Number(st.lastSyncedAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+                    badgeText += (st.rowCount || 0) + ' approved (' + (st.tabTitle || 'tab') + (ts ? ' · ' + ts : '') + ')';
+                } else {
+                    badgeText += (Number(t.eligibleCount || 0) + ' approved · not synced yet');
+                }
+                var $chip = $('<div>')
+                    .css({
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        fontSize: '11.5px',
+                        background: st.lastError ? 'rgba(220,38,38,0.14)' : 'rgba(255,255,255,0.05)',
+                        border: '1px solid ' + (st.lastError ? 'rgba(220,38,38,0.4)' : 'rgba(255,255,255,0.1)'),
+                        color: st.lastError ? '#fca5a5' : (st.ok ? '#86efac' : '#9aa3b5')
+                    });
+                $chip.append($('<span>').text(badgeText));
+                if (targetUrl) {
+                    $chip.append(
+                        $('<a>')
+                            .attr({ href: targetUrl, target: '_blank', rel: 'noopener noreferrer' })
+                            .css({ color: '#fff', textDecoration: 'underline', fontWeight: 600 })
+                            .text('Open')
+                    );
+                }
+                $wrap.append($chip);
+            });
         }
 
         function statusPillClass(st) {
@@ -554,12 +618,55 @@ $(document).ready(function () {
                 );
 
                 var $actions = $('<div>').addClass('uec-admin-row-actions');
+                var cfgSettings = (cachedOverview && cachedOverview.settings) ? cachedOverview.settings : {};
+                var syncMap = (cfgSettings.googleSheetSyncState && typeof cfgSettings.googleSheetSyncState === 'object') ? cfgSettings.googleSheetSyncState : {};
+                var perUrlsMap = (cfgSettings.googleSheetTournamentUrls && typeof cfgSettings.googleSheetTournamentUrls === 'object') ? cfgSettings.googleSheetTournamentUrls : {};
+                var tSync = syncMap[String(t.id)] || {};
+                var tSheetUrl = tSync.sheetUrl || perUrlsMap[String(t.id)] || cfgSettings.googleSheetUrl || '';
+
                 var $roomBtn = $('<button>')
                     .attr('type', 'button')
                     .addClass('uec-admin-btn')
                     .text(t.hasRoomCredentials ? 'Edit Room' : 'Set Room')
                     .on('click', function () {
                         openRoomModal(t);
+                    });
+                var $sheetBtn = $('<button>')
+                    .attr('type', 'button')
+                    .addClass('uec-admin-btn')
+                    .attr('title', 'Link a custom Google Sheet URL for this tournament or sync its tab')
+                    .text(perUrlsMap[String(t.id)] ? 'Custom Sheet' : 'Link Sheet')
+                    .on('click', function () {
+                        var current = perUrlsMap[String(t.id)] || '';
+                        var nextUrl = window.prompt(
+                            'Dedicated Google Sheet URL for "' + (t.title || 'Tournament') + '" (leave blank to use Master Google Sheet):',
+                            current
+                        );
+                        if (nextUrl === null) {
+                            return;
+                        }
+                        window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(t.id) + '/sheet', {
+                            method: 'PUT',
+                            body: JSON.stringify({ sheetUrl: $.trim(nextUrl) })
+                        }).then(function (r) {
+                            return r.json().then(function (body) {
+                                if (!r.ok) {
+                                    throw new Error((body && body.detail) || 'Failed to update tournament sheet.');
+                                }
+                                return body;
+                            });
+                        }).then(function (res) {
+                            if (res && res.syncResult && res.syncResult.ok) {
+                                notify('Tournament Google Sheet synced (' + (res.syncResult.rowCount || 0) + ' approved).');
+                            } else if (res && res.syncResult && res.syncResult.lastError) {
+                                notify('Sheet saved, sync notice: ' + res.syncResult.lastError);
+                            } else {
+                                notify('Tournament Google Sheet setting updated.');
+                            }
+                            loadOverview();
+                        }).catch(function (err) {
+                            notify((err && err.message) || 'Could not link tournament sheet.');
+                        });
                     });
                 var $viewSquads = $('<button>')
                     .attr('type', 'button')
@@ -596,7 +703,16 @@ $(document).ready(function () {
                             });
                     });
 
-                $actions.append($roomBtn, $viewSquads, $select, $del);
+                $actions.append($roomBtn, $sheetBtn);
+                if (tSheetUrl) {
+                    $actions.append(
+                        $('<a>')
+                            .attr({ href: tSheetUrl, target: '_blank', rel: 'noopener noreferrer' })
+                            .addClass('uec-admin-btn')
+                            .text('Open Tab')
+                    );
+                }
+                $actions.append($viewSquads, $select, $del);
                 $row.append($info, $actions);
                 $list.append($row);
             });
@@ -719,8 +835,12 @@ $(document).ready(function () {
                         body: JSON.stringify({ status: $select.val() })
                     }).then(function (r) { return r.json(); }).then(function (res) {
                         var msg = 'Registration updated to ' + $select.val() + '.';
-                        if (res && res.roomNotified) {
+                        if (res && res.roomNotified && res.sheetSynced) {
+                            msg = 'Registration approved, WhatsApp sent & Google Sheet synced.';
+                        } else if (res && res.roomNotified) {
                             msg = 'Registration approved & WhatsApp room details sent.';
+                        } else if (res && res.sheetSynced) {
+                            msg = 'Registration updated to ' + $select.val() + ' & Google Sheet synced.';
                         }
                         notify(msg);
                         loadOverview();
@@ -1121,6 +1241,145 @@ $(document).ready(function () {
 
         $('#uecRegFilterTournament, #uecRegFilterStatus').on('change', renderRegistrations);
         $('#uecRegSearch').on('input', renderRegistrations);
+
+        function syncLinkedSheetsNow(tournamentId, $triggerBtn, idleLabel) {
+            var $btn = $triggerBtn ? $triggerBtn.prop('disabled', true).text('Syncing...') : null;
+            return window.UECAuth.apiFetch('/api/admin/sheets/sync', {
+                method: 'POST',
+                body: JSON.stringify({ tournamentId: tournamentId || '' })
+            })
+                .then(function (r) {
+                    return r.json().then(function (body) {
+                        if (!r.ok) {
+                            throw new Error((body && body.detail) || 'Google Sheet sync failed.');
+                        }
+                        return body;
+                    });
+                })
+                .then(function (res) {
+                    var okCount = Number(res.syncedCount || 0);
+                    var failCount = Number(res.failedCount || 0);
+                    var firstErr = '';
+                    (res.results || []).some(function (item) {
+                        if (item && item.lastError) {
+                            firstErr = item.lastError;
+                            return true;
+                        }
+                        return false;
+                    });
+                    if (failCount === 0 && okCount > 0) {
+                        notify('Google Sheet synced (' + okCount + ' tournament tab' + (okCount === 1 ? '' : 's') + ').');
+                    } else if (okCount > 0) {
+                        notify('Synced ' + okCount + ' tab(s); ' + failCount + ' failed: ' + firstErr);
+                    } else {
+                        notify(firstErr || 'Google Sheet sync did not complete.');
+                    }
+                    loadOverview();
+                    return res;
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Google Sheet sync failed.');
+                    loadOverview();
+                })
+                .finally(function () {
+                    if ($btn) {
+                        $btn.prop('disabled', false).text(idleLabel || 'Sync Now');
+                    }
+                });
+        }
+
+        $('#cfgGoogleSheetAutoSync').on('change', function () {
+            var on = $(this).is(':checked');
+            $('#cfgSheetAutoBadge').toggleClass('is-on', on).toggleClass('is-off', !on).text(on ? 'AUTO' : 'MANUAL');
+        });
+
+        $('#uecCopySheetEmailBtn').on('click', function () {
+            var email = $.trim($('#uecSheetServiceEmail').text());
+            if (!email || email.indexOf('@') === -1) {
+                notify('No service account email available.');
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(email).then(function () {
+                    notify('Service account email copied.');
+                }).catch(function () {
+                    notify('Copy email: ' + email);
+                });
+            } else {
+                notify('Share with: ' + email);
+            }
+        });
+
+        $('#cfgSaveSheetBtn').on('click', function () {
+            var sheetUrl = $.trim($('#cfgGoogleSheetUrl').val());
+            var webhookUrl = $.trim($('#cfgGoogleSheetWebhookUrl').val());
+            var autoSync = $('#cfgGoogleSheetAutoSync').is(':checked');
+            var $btn = $(this).prop('disabled', true).text('Saving...');
+            window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    googleSheetUrl: sheetUrl,
+                    googleSheetWebhookUrl: webhookUrl,
+                    googleSheetAutoSync: autoSync
+                })
+            })
+                .then(function (r) {
+                    return r.json().then(function (body) {
+                        if (!r.ok) {
+                            throw new Error((body && body.detail) || 'Could not save Google Sheet settings.');
+                        }
+                        return body;
+                    });
+                })
+                .then(function () {
+                    if (sheetUrl || webhookUrl) {
+                        return syncLinkedSheetsNow('', $btn, 'Save & Sync All');
+                    }
+                    notify('Google Sheet link cleared.');
+                    loadOverview();
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Could not save Google Sheet settings.');
+                })
+                .finally(function () {
+                    $btn.prop('disabled', false).text('Save & Sync All');
+                });
+        });
+
+        $('#uecSyncSheetNowBtn').on('click', function () {
+            var tFilter = $('#uecRegFilterTournament').val() || '';
+            syncLinkedSheetsNow(tFilter, $(this), 'Sync Now');
+        });
+
+        $('#uecExportExcelBtn').on('click', function () {
+            var tFilter = $('#uecRegFilterTournament').val() || '';
+            var qs = tFilter ? ('?tournamentId=' + encodeURIComponent(tFilter)) : '';
+            var $btn = $(this).prop('disabled', true).text('Preparing...');
+            window.UECAuth.apiFetch('/api/admin/registrations/export.xlsx' + qs)
+                .then(function (r) {
+                    if (!r.ok) {
+                        throw new Error('Could not export Excel workbook.');
+                    }
+                    return r.blob();
+                })
+                .then(function (blob) {
+                    var url = URL.createObjectURL(blob);
+                    var a = document.createElement('a');
+                    a.href = url;
+                    a.download = tFilter ? ('uec-approved-tournament-' + tFilter + '.xlsx') : 'uec-approved-players.xlsx';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    notify('Approved players Excel (.xlsx) downloaded.');
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Excel export failed.');
+                })
+                .finally(function () {
+                    $btn.prop('disabled', false).html('<i class="fas fa-file-excel mr-1"></i>Download Excel (.xlsx)');
+                });
+        });
 
         $('#uecExportRegistrationsBtn').on('click', function () {
             var rows = getFilteredRegistrations();
