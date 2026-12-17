@@ -907,7 +907,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             )
             payment_ref = rzp_payment_id
             payment_status = "Paid"
-            reg_status = "Pending"
+            reg_status = "Approved"
         elif amount_paise > 0 and upi_scanner_active:
             payment_ref = fields["payment_ref"]
             if not payment_ref:

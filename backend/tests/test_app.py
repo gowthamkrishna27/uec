@@ -426,15 +426,12 @@ async def test_razorpay_tournament_payment_flow(tmp_path: Path, monkeypatch) -> 
         assert good_reg.status_code == 201
         reg = good_reg.json()["registration"]
         assert reg["paymentStatus"] == "Paid"
-        assert reg["status"] == "Pending"
+        assert reg["status"] == "Approved"
         assert reg["razorpayPaymentId"] == "pay_rzp_999"
         assert reg["amountPaise"] == 5000
 
-        # Approval is admin-only
-        assert (await p1.patch(f"/api/admin/registrations/{reg['id']}", json={"status": "Approved"})).status_code == 403
-        adm_approve = await adm.patch(f"/api/admin/registrations/{reg['id']}", json={"status": "Approved"})
-        assert adm_approve.status_code == 200
-        assert adm_approve.json()["registration"]["status"] == "Approved"
+        # Non-admin status mutation remains forbidden
+        assert (await p1.patch(f"/api/admin/registrations/{reg['id']}", json={"status": "Pending"})).status_code == 403
 
         # Standard /api/create-order & /api/verify-payment endpoints
         assert (await p1.post("/api/create-order", json={"amount": 50})).status_code == 400
@@ -691,7 +688,7 @@ async def test_room_credentials_schedule_whatsapp_and_post_release_verification(
         )
         free_tid = free_res.json()["tournament"]["id"]
 
-        # P1 completes paid Razorpay registration BEFORE release (starts Pending until Admin approves)
+        # P1 completes paid Razorpay registration BEFORE release (Approved directly)
         p1_body = {"teamName": "Alpha", "captainIgn": "CapA", "inGameId": "111", "contact": "9876543210"}
         o1 = (await p1.post(f"/api/tournaments/{paid_tid}/razorpay-order", json=p1_body)).json()["orderId"]
         s1 = hmac.new(cfg.razorpay_key_secret.encode("utf-8"), f"{o1}|pay_1".encode("utf-8"), hashlib.sha256).hexdigest()
@@ -700,9 +697,7 @@ async def test_room_credentials_schedule_whatsapp_and_post_release_verification(
             json={**p1_body, "razorpayOrderId": o1, "razorpayPaymentId": "pay_1", "razorpaySignature": s1},
         )
         assert p1_reg_res.status_code == 201
-        p1_reg_data = p1_reg_res.json()["registration"]
-        assert p1_reg_data["status"] == "Pending"
-        assert (await adm.patch(f"/api/admin/registrations/{p1_reg_data['id']}", json={"status": "Approved"})).status_code == 200
+        assert p1_reg_res.json()["registration"]["status"] == "Approved"
 
         # P2 registers on Free tournament (starts Pending / unverified!)
         p2_body = {"teamName": "Beta", "captainIgn": "CapB", "inGameId": "222", "contact": "9123456789"}

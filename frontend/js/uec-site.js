@@ -658,8 +658,8 @@
                     });
                     renderAllTournaments(true);
                     renderRegistrationModalBody();
-                    var okText = data.registration.paymentStatus === 'Paid'
-                        ? 'Payment verified and squad entry submitted as Pending admin approval.'
+                    var okText = data.registration.status === 'Approved'
+                        ? 'Payment verified and squad slot confirmed.'
                         : 'Squad entry submitted and queued as Pending admin approval.';
                     $('#uecRegModalFeedback').addClass('is-success').text(okText).show();
                 }
