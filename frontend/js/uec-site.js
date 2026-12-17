@@ -671,8 +671,17 @@
                     .show();
             })
             .finally(function () {
+                setRazorpayWaitingState(false);
                 $btn.prop('disabled', false).text(idleLabel);
             });
+    }
+
+    var isRazorpayAwaitingAck = false;
+
+    function setRazorpayWaitingState(waiting) {
+        isRazorpayAwaitingAck = Boolean(waiting);
+        $('#uecRegModalBackdrop .uec-reg-cancel-btn, #uecRegModalBackdrop .uec-reg-modal-close')
+            .toggle(!isRazorpayAwaitingAck);
     }
 
     function releaseSlotHold(tournamentId) {
@@ -686,6 +695,7 @@
 
     function startRazorpayCheckout(t, payload, $btn, idleLabel) {
         var $feedback = $('#uecRegModalFeedback');
+        setRazorpayWaitingState(true);
         Promise.all([
             window.UECAuth.ensureRazorpay(),
             window.UECAuth.apiFetch('/api/tournaments/' + encodeURIComponent(t.id) + '/razorpay-order', {
@@ -731,6 +741,7 @@
                     modal: {
                         ondismiss: function () {
                             releaseSlotHold(t.id);
+                            setRazorpayWaitingState(false);
                             $btn.prop('disabled', false).text(idleLabel);
                         }
                     }
@@ -739,6 +750,7 @@
                     releaseSlotHold(t.id);
                     var msg = (evt && evt.error && evt.error.description) || 'Payment failed or was cancelled.';
                     $feedback.addClass('is-error').text(msg).show();
+                    setRazorpayWaitingState(false);
                     $btn.prop('disabled', false).text(idleLabel);
                 });
                 rzp.open();
@@ -748,6 +760,7 @@
                     .addClass('is-error')
                     .text((err && err.message) || 'Payment initialization failed.')
                     .show();
+                setRazorpayWaitingState(false);
                 $btn.prop('disabled', false).text(idleLabel);
             });
     }
@@ -950,6 +963,9 @@
     }
 
     function closeRegistrationModal() {
+        if (isRazorpayAwaitingAck) {
+            return;
+        }
         activeModalTournamentId = null;
         $('#uecRegModalBackdrop').removeClass('is-open');
     }
