@@ -475,7 +475,7 @@ $(document).ready(function () {
                 $('#uecOpenLinkedSheetBtn').attr('href', '#').hide();
             }
             var svcEmail = (cachedOverview && cachedOverview.googleSheetsServiceEmail) || '';
-            $('#uecSheetServiceEmail').text(svcEmail || 'Not available (using SQLite / no serviceAccountKey)');
+            $('#uecSheetServiceEmail').text(svcEmail || 'Not available (no serviceAccountKey)');
             renderSheetSyncSummary();
 
             $('#uecOverviewChatState').text(enabled ? 'Active for signed-in members' : 'Paused by admins');
@@ -491,9 +491,13 @@ $(document).ready(function () {
             if (!tournaments.length) {
                 return;
             }
+            var hasAnyError = false;
             tournaments.forEach(function (t) {
                 var tid = String(t.id || '');
                 var st = syncState[tid] || {};
+                if (st.lastError) {
+                    hasAnyError = true;
+                }
                 var customUrl = perUrls[tid] || '';
                 var targetUrl = st.sheetUrl || customUrl || cfg.googleSheetUrl || '';
                 var badgeText = t.title + ': ';
@@ -501,18 +505,18 @@ $(document).ready(function () {
                     badgeText += 'Error - ' + st.lastError;
                 } else if (st.ok) {
                     var ts = st.lastSyncedAt ? new Date(Number(st.lastSyncedAt)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-                    badgeText += (st.rowCount || 0) + ' approved (' + (st.tabTitle || 'tab') + (ts ? ' · ' + ts : '') + ')';
+                    badgeText += (st.rowCount || 0) + ' rows (' + (st.tabTitle || 'tab') + (ts ? ' · ' + ts : '') + ')';
                 } else {
-                    badgeText += (Number(t.eligibleCount || 0) + ' approved · not synced yet');
+                    badgeText += (Number(t.eligibleCount || 0) + ' approved');
                 }
                 var $chip = $('<div>')
                     .css({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '4px 10px',
-                        borderRadius: '6px',
-                        fontSize: '11.5px',
+                        padding: '3px 9px',
+                        borderRadius: '5px',
+                        fontSize: '11px',
                         background: st.lastError ? 'rgba(220,38,38,0.14)' : 'rgba(255,255,255,0.05)',
                         border: '1px solid ' + (st.lastError ? 'rgba(220,38,38,0.4)' : 'rgba(255,255,255,0.1)'),
                         color: st.lastError ? '#fca5a5' : (st.ok ? '#86efac' : '#9aa3b5')
@@ -528,6 +532,9 @@ $(document).ready(function () {
                 }
                 $wrap.append($chip);
             });
+            if (hasAnyError) {
+                $('#uecSheetSetupDrawer').prop('hidden', false);
+            }
         }
 
         function statusPillClass(st) {
@@ -779,20 +786,99 @@ $(document).ready(function () {
             }
         }
 
+        function updateRegistrationStatusInline(regId, nextStatus) {
+            window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(regId), {
+                method: 'PATCH',
+                body: JSON.stringify({ status: nextStatus })
+            }).then(function (r) { return r.json(); }).then(function (res) {
+                var msg = 'Registration updated to ' + nextStatus + '.';
+                if (res && res.roomNotified && res.sheetSynced) {
+                    msg = 'Registration approved, WhatsApp sent & Google Sheet synced.';
+                } else if (res && res.roomNotified) {
+                    msg = 'Registration approved & WhatsApp room details sent.';
+                } else if (res && res.sheetSynced) {
+                    msg = 'Registration updated to ' + nextStatus + ' & Google Sheet synced.';
+                }
+                notify(msg);
+                loadOverview();
+            });
+        }
+
+        function deleteRegistrationInline(regId) {
+            window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(regId), { method: 'DELETE' })
+                .then(function () {
+                    notify('Registration deleted.');
+                    loadOverview();
+                });
+        }
+
         function renderRegistrations() {
             var $list = $('#uecAdminRegistrationsList').empty();
+            var $tbody = $('#uecAdminRegistrationsSheetBody').empty();
             var filtered = getFilteredRegistrations();
+            var approvedCount = filtered.filter(function (r) { return (r.status || '') === 'Approved'; }).length;
+            $('#uecRegApprovedBadge').text(approvedCount + ' approved');
+
             if (!filtered.length) {
                 $list.append($('<div>').addClass('uec-admin-empty').text('No tournament registrations match the current filter.'));
+                $tbody.append(
+                    $('<tr>').append(
+                        $('<td>').attr('colspan', 13).css({ textAlign: 'center', color: '#8b94a7', padding: '18px' })
+                            .text('No registrations match the current filter.')
+                    )
+                );
                 return;
             }
-            filtered.forEach(function (reg) {
+
+            filtered.forEach(function (reg, idx) {
+                var stVal = reg.status || 'Pending';
+                var createdText = reg.createdAt
+                    ? new Date(Number(reg.createdAt)).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                    : '—';
+                var payLabel = reg.paymentStatus === 'Paid'
+                    ? ('Paid · ' + (reg.paymentRef || reg.razorpayPaymentId || 'Razorpay'))
+                    : (reg.paymentRef ? ((reg.paymentStatus || 'Manual') + ' · ' + reg.paymentRef) : (reg.paymentStatus || 'Pending'));
+
+                var $sheetSelect = $('<select>')
+                    .addClass('uec-sheet-inline-select ' + (stVal === 'Approved' ? 'is-approved' : (stVal === 'Rejected' ? 'is-rejected' : '')));
+                ['Pending', 'Approved', 'Rejected'].forEach(function (st) {
+                    $sheetSelect.append($('<option>').val(st).text(st).prop('selected', stVal === st));
+                });
+                $sheetSelect.on('change', function () {
+                    updateRegistrationStatusInline(reg.id, $sheetSelect.val());
+                });
+
+                var $sheetDel = $('<button>')
+                    .attr({ type: 'button', title: 'Delete registration' })
+                    .addClass('uec-sheet-inline-del')
+                    .html('<i class="fas fa-trash-alt"></i>')
+                    .on('click', function () {
+                        deleteRegistrationInline(reg.id);
+                    });
+
+                var $tr = $('<tr>').append(
+                    $('<td>').text(idx + 1),
+                    $('<td>').text(reg.userName || reg.captainIgn || '—'),
+                    $('<td>').text(reg.contact || '—'),
+                    $('<td>').text(reg.userEmail || '—'),
+                    $('<td>').css('font-weight', '600').text(reg.teamName || 'Unnamed Squad'),
+                    $('<td>').text(reg.captainIgn || '—'),
+                    $('<td>').text(reg.inGameId || '—'),
+                    $('<td>').addClass('uec-sheet-cell-roster').attr('title', reg.squadPlayers || '').text(reg.squadPlayers || '—'),
+                    $('<td>').text(reg.tournamentTitle || '—'),
+                    $('<td>').text(payLabel),
+                    $('<td>').append($sheetSelect),
+                    $('<td>').text(createdText),
+                    $('<td>').append($sheetDel)
+                );
+                $tbody.append($tr);
+
                 var $row = $('<div>').addClass('uec-admin-row');
                 var $info = $('<div>').addClass('uec-admin-row-info');
                 var $head = $('<div>').addClass('d-flex align-items-center flex-wrap').css('gap', '8px');
                 $head.append(
                     $('<strong>').text(reg.teamName || 'Unnamed Squad'),
-                    $('<span>').addClass('uec-status-pill ' + regStatusPillClass(reg.status)).text(reg.status || 'Pending')
+                    $('<span>').addClass('uec-status-pill ' + regStatusPillClass(reg.status)).text(stVal)
                 );
                 var line1 = [
                     reg.tournamentTitle + (reg.game ? ' (' + reg.game + ')' : ''),
@@ -827,24 +913,10 @@ $(document).ready(function () {
                 var $actions = $('<div>').addClass('uec-admin-row-actions');
                 var $select = $('<select>').addClass('uec-admin-select');
                 ['Pending', 'Approved', 'Rejected'].forEach(function (st) {
-                    $select.append($('<option>').val(st).text(st).prop('selected', (reg.status || 'Pending') === st));
+                    $select.append($('<option>').val(st).text(st).prop('selected', stVal === st));
                 });
                 $select.on('change', function () {
-                    window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), {
-                        method: 'PATCH',
-                        body: JSON.stringify({ status: $select.val() })
-                    }).then(function (r) { return r.json(); }).then(function (res) {
-                        var msg = 'Registration updated to ' + $select.val() + '.';
-                        if (res && res.roomNotified && res.sheetSynced) {
-                            msg = 'Registration approved, WhatsApp sent & Google Sheet synced.';
-                        } else if (res && res.roomNotified) {
-                            msg = 'Registration approved & WhatsApp room details sent.';
-                        } else if (res && res.sheetSynced) {
-                            msg = 'Registration updated to ' + $select.val() + ' & Google Sheet synced.';
-                        }
-                        notify(msg);
-                        loadOverview();
-                    });
+                    updateRegistrationStatusInline(reg.id, $select.val());
                 });
 
                 var $del = $('<button>')
@@ -852,11 +924,7 @@ $(document).ready(function () {
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Delete')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), { method: 'DELETE' })
-                            .then(function () {
-                                notify('Registration deleted.');
-                                loadOverview();
-                            });
+                        deleteRegistrationInline(reg.id);
                     });
 
                 $actions.append($select, $del);
@@ -1242,8 +1310,26 @@ $(document).ready(function () {
         $('#uecRegFilterTournament, #uecRegFilterStatus').on('change', renderRegistrations);
         $('#uecRegSearch').on('input', renderRegistrations);
 
-        function syncLinkedSheetsNow(tournamentId, $triggerBtn, idleLabel) {
-            var $btn = $triggerBtn ? $triggerBtn.prop('disabled', true).text('Syncing...') : null;
+        $('#uecToggleSheetSetupBtn').on('click', function () {
+            var $drawer = $('#uecSheetSetupDrawer');
+            $drawer.prop('hidden', !$drawer.prop('hidden'));
+        });
+
+        $('.uec-sheet-view-btn').on('click', function () {
+            var mode = $(this).attr('data-reg-view') || 'sheet';
+            $('.uec-sheet-view-btn').removeClass('is-active');
+            $(this).addClass('is-active');
+            if (mode === 'cards') {
+                $('#uecAdminSheetWrap').prop('hidden', true);
+                $('#uecAdminRegistrationsList').prop('hidden', false);
+            } else {
+                $('#uecAdminSheetWrap').prop('hidden', false);
+                $('#uecAdminRegistrationsList').prop('hidden', true);
+            }
+        });
+
+        function syncLinkedSheetsNow(tournamentId, $triggerBtn, idleHtml) {
+            var $btn = $triggerBtn ? $triggerBtn.prop('disabled', true).text('Sync...') : null;
             return window.UECAuth.apiFetch('/api/admin/sheets/sync', {
                 method: 'POST',
                 body: JSON.stringify({ tournamentId: tournamentId || '' })
@@ -1283,7 +1369,7 @@ $(document).ready(function () {
                 })
                 .finally(function () {
                     if ($btn) {
-                        $btn.prop('disabled', false).text(idleLabel || 'Sync Now');
+                        $btn.prop('disabled', false).html(idleHtml || '<i class="fas fa-sync-alt"></i>');
                     }
                 });
         }
@@ -1333,7 +1419,7 @@ $(document).ready(function () {
                 })
                 .then(function () {
                     if (sheetUrl || webhookUrl) {
-                        return syncLinkedSheetsNow('', $btn, 'Save & Sync All');
+                        return syncLinkedSheetsNow('', $btn, 'Link');
                     }
                     notify('Google Sheet link cleared.');
                     loadOverview();
@@ -1342,19 +1428,19 @@ $(document).ready(function () {
                     notify((err && err.message) || 'Could not save Google Sheet settings.');
                 })
                 .finally(function () {
-                    $btn.prop('disabled', false).text('Save & Sync All');
+                    $btn.prop('disabled', false).text('Link');
                 });
         });
 
         $('#uecSyncSheetNowBtn').on('click', function () {
             var tFilter = $('#uecRegFilterTournament').val() || '';
-            syncLinkedSheetsNow(tFilter, $(this), 'Sync Now');
+            syncLinkedSheetsNow(tFilter, $(this), '<i class="fas fa-sync-alt"></i>');
         });
 
         $('#uecExportExcelBtn').on('click', function () {
             var tFilter = $('#uecRegFilterTournament').val() || '';
             var qs = tFilter ? ('?tournamentId=' + encodeURIComponent(tFilter)) : '';
-            var $btn = $(this).prop('disabled', true).text('Preparing...');
+            var $btn = $(this).prop('disabled', true).text('...');
             window.UECAuth.apiFetch('/api/admin/registrations/export.xlsx' + qs)
                 .then(function (r) {
                     if (!r.ok) {
@@ -1377,7 +1463,7 @@ $(document).ready(function () {
                     notify((err && err.message) || 'Excel export failed.');
                 })
                 .finally(function () {
-                    $btn.prop('disabled', false).html('<i class="fas fa-file-excel mr-1"></i>Download Excel (.xlsx)');
+                    $btn.prop('disabled', false).html('<i class="fas fa-file-excel mr-1"></i>.xlsx');
                 });
         });
 

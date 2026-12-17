@@ -9893,4 +9893,203 @@ input:checked + .uec-ov-switch-track::after {
   border-top: 3px solid #fc0002;
 }
 
+.uec-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 12px;
+}
+
+.uec-sheet-bar-left,
+.uec-sheet-bar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uec-sheet-count-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+}
+
+.uec-sheet-url-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.uec-sheet-url-input {
+  width: 240px;
+  padding: 6px 10px !important;
+  font-size: 12px !important;
+}
+
+.uec-sheet-setup-drawer {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.uec-sheet-setup-hint {
+  font-size: 12px;
+  color: #9aa3b5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.uec-sheet-setup-hint code {
+  color: #fca5a5;
+  user-select: all;
+  font-size: 11.5px;
+}
+
+.uec-sheet-mini-btn {
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+}
+
+.uec-sheet-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.uec-sheet-filter {
+  width: auto !important;
+  min-width: 155px;
+  flex: 0 1 190px;
+  padding: 7px 10px !important;
+  font-size: 12.5px !important;
+}
+
+.uec-sheet-search {
+  flex: 1 1 210px;
+  padding: 7px 11px !important;
+  font-size: 12.5px !important;
+}
+
+.uec-sheet-view-switch {
+  display: inline-flex;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.uec-sheet-view-btn {
+  background: transparent;
+  border: 0;
+  color: #9aa3b5;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.uec-sheet-view-btn.is-active {
+  background: #dc2626;
+  color: #fff;
+}
+
+.uec-sheet-table-wrap {
+  width: 100%;
+  max-height: 520px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(7, 9, 16, 0.85);
+}
+
+.uec-sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: #e5e7eb;
+  font-variant-numeric: tabular-nums;
+}
+
+.uec-sheet-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #141827;
+  color: #cbd5e1;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-align: left;
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(220, 38, 38, 0.45);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+
+.uec-sheet-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.uec-sheet-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.uec-sheet-cell-roster {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uec-sheet-inline-select {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 4px;
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+
+.uec-sheet-inline-select.is-approved {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.uec-sheet-inline-select.is-rejected {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.uec-sheet-inline-del {
+  background: transparent;
+  border: 0;
+  color: #94a3b8;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.uec-sheet-inline-del:hover {
+  color: #f87171;
+}
+
 /*# sourceMappingURL=style.css.map */

@@ -449,80 +449,106 @@
 
             <!-- Tab: Registrations -->
             <section class="uec-admin-tab" id="tab-registrations">
-                <div class="uec-admin-panel mb-4">
-                    <div class="uec-admin-panel-head flex-wrap">
-                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
-                            <h4 class="mb-0">Linked Google Sheet (Approved Players)</h4>
-                            <label class="uec-ov-master-wrap" title="Auto-sync Approved squads to Google Sheet whenever a registration is approved, updated, or deleted">
+                <div class="uec-admin-panel">
+                    <!-- Minimal Linked Sheet Bar -->
+                    <div class="uec-sheet-bar">
+                        <div class="uec-sheet-bar-left">
+                            <h4 class="mb-0">Registrations &amp; Sheet</h4>
+                            <span id="uecRegApprovedBadge" class="uec-sheet-count-pill">0 approved</span>
+                            <label class="uec-ov-master-wrap" title="Auto-sync Approved squads to linked Google Sheet">
                                 <input type="checkbox" id="cfgGoogleSheetAutoSync" checked>
                                 <span class="uec-ov-switch-track"></span>
                                 <span id="cfgSheetAutoBadge" class="uec-ov-master-badge is-on">AUTO</span>
                             </label>
                         </div>
-                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <a id="uecOpenLinkedSheetBtn" href="#" target="_blank" rel="noopener noreferrer" class="uec-admin-btn" style="display:none;">
-                                <i class="fas fa-external-link-alt mr-1"></i>Open Google Sheet
+                        <div class="uec-sheet-bar-right">
+                            <div class="uec-sheet-url-group">
+                                <input type="text" id="cfgGoogleSheetUrl" class="uec-admin-input uec-sheet-url-input" placeholder="Paste Google Sheet URL...">
+                                <button type="button" id="cfgSaveSheetBtn" class="uec-admin-btn uec-admin-btn-primary">Link</button>
+                            </div>
+                            <button type="button" id="uecSyncSheetNowBtn" class="uec-admin-btn" title="Sync to Google Sheet now">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                            <a id="uecOpenLinkedSheetBtn" href="#" target="_blank" rel="noopener noreferrer" class="uec-admin-btn" style="display:none;" title="Open Linked Google Sheet">
+                                <i class="fas fa-external-link-alt mr-1"></i>Sheet
                             </a>
-                            <button type="button" id="uecSyncSheetNowBtn" class="uec-admin-btn">
-                                <i class="fas fa-sync-alt mr-1"></i>Sync Now
+                            <button type="button" id="uecExportExcelBtn" class="uec-admin-btn" title="Download Excel (.xlsx)">
+                                <i class="fas fa-file-excel mr-1"></i>.xlsx
                             </button>
-                            <button type="button" id="cfgSaveSheetBtn" class="uec-admin-btn uec-admin-btn-primary">
-                                Save &amp; Sync All
+                            <button type="button" id="uecExportRegistrationsBtn" class="uec-admin-btn" title="Download CSV">
+                                <i class="fas fa-download mr-1"></i>CSV
+                            </button>
+                            <button type="button" id="uecToggleSheetSetupBtn" class="uec-admin-btn" title="Google Sheet setup &amp; sync status">
+                                <i class="fas fa-sliders-h"></i>
                             </button>
                         </div>
                     </div>
-                    <div class="row">
-                        <div class="col-lg-7 mb-2">
-                            <label class="uec-admin-label">Master Google Sheet URL or Spreadsheet ID (creates 1 tab per tournament)</label>
-                            <input type="text" id="cfgGoogleSheetUrl" class="uec-admin-input" placeholder="https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit">
-                        </div>
-                        <div class="col-lg-5 mb-2">
-                            <label class="uec-admin-label">Apps Script Webhook URL (optional fallback)</label>
-                            <input type="text" id="cfgGoogleSheetWebhookUrl" class="uec-admin-input" placeholder="https://script.google.com/macros/s/.../exec">
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center justify-content-between flex-wrap mt-2" style="gap: 8px; font-size: 12px; color: #9aa3b5;">
-                        <div>
-                            Share your Google Sheet (<strong>Editor</strong> access) with:
-                            <code id="uecSheetServiceEmail" style="color: #fca5a5; user-select: all;">Loading service account...</code>
-                            <button type="button" id="uecCopySheetEmailBtn" class="uec-admin-btn ml-1" style="padding: 2px 8px; font-size: 11px;">Copy</button>
-                        </div>
-                        <span>Columns: S.No, Name, Phone, Email, Team, Captain IGN, UID, Roster, Payment Ref, Status &amp; timestamps</span>
-                    </div>
-                    <div id="uecSheetSyncStatusList" class="d-flex flex-wrap mt-2" style="gap: 8px;"></div>
-                </div>
 
-                <div class="uec-admin-panel">
-                    <div class="uec-admin-panel-head flex-wrap">
-                        <h4>Squad &amp; Player Registrations</h4>
-                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <button type="button" id="uecExportExcelBtn" class="uec-admin-btn">
-                                <i class="fas fa-file-excel mr-1"></i>Download Excel (.xlsx)
+                    <!-- Collapsible Minimal Setup Drawer -->
+                    <div id="uecSheetSetupDrawer" class="uec-sheet-setup-drawer" hidden>
+                        <div class="row align-items-center">
+                            <div class="col-lg-7 mb-2 mb-lg-0">
+                                <div class="uec-sheet-setup-hint">
+                                    Share your Sheet (<strong>Editor</strong>) with
+                                    <code id="uecSheetServiceEmail">Loading...</code>
+                                    <button type="button" id="uecCopySheetEmailBtn" class="uec-admin-btn uec-sheet-mini-btn">Copy</button>
+                                </div>
+                            </div>
+                            <div class="col-lg-5">
+                                <input type="text" id="cfgGoogleSheetWebhookUrl" class="uec-admin-input" placeholder="Optional Apps Script Webhook URL (https://script.google.com/...)" style="font-size: 12px; padding: 6px 10px;">
+                            </div>
+                        </div>
+                        <div id="uecSheetSyncStatusList" class="d-flex flex-wrap mt-2" style="gap: 6px;"></div>
+                    </div>
+
+                    <!-- Filters & Data View Switcher -->
+                    <div class="uec-sheet-toolbar">
+                        <select id="uecRegFilterTournament" class="uec-admin-input uec-sheet-filter">
+                            <option value="">All Tournaments</option>
+                        </select>
+                        <select id="uecRegFilterStatus" class="uec-admin-input uec-sheet-filter">
+                            <option value="">All Statuses</option>
+                            <option value="Approved">Approved</option>
+                            <option value="Pending">Pending</option>
+                            <option value="Rejected">Rejected</option>
+                        </select>
+                        <input type="text" id="uecRegSearch" class="uec-admin-input uec-sheet-search" placeholder="Search name, phone, email, team, IGN, UID...">
+                        <div class="uec-sheet-view-switch" role="group" aria-label="View mode">
+                            <button type="button" class="uec-sheet-view-btn is-active" data-reg-view="sheet">
+                                <i class="fas fa-table mr-1"></i>Sheet
                             </button>
-                            <button type="button" id="uecExportRegistrationsBtn" class="uec-admin-btn">
-                                <i class="fas fa-download mr-1"></i>Export CSV
+                            <button type="button" class="uec-sheet-view-btn" data-reg-view="cards">
+                                <i class="fas fa-th-list mr-1"></i>Cards
                             </button>
                         </div>
                     </div>
-                    <div class="row mb-3">
-                        <div class="col-md-5 mb-2">
-                            <select id="uecRegFilterTournament" class="uec-admin-input">
-                                <option value="">All Tournaments</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3 mb-2">
-                            <select id="uecRegFilterStatus" class="uec-admin-input">
-                                <option value="">All Statuses</option>
-                                <option value="Pending">Pending</option>
-                                <option value="Approved">Approved</option>
-                                <option value="Rejected">Rejected</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4 mb-2">
-                            <input type="text" id="uecRegSearch" class="uec-admin-input" placeholder="Search team, IGN, ID, contact...">
-                        </div>
+
+                    <!-- Minimal Sheet Data Section -->
+                    <div id="uecAdminSheetWrap" class="uec-sheet-table-wrap">
+                        <table class="uec-sheet-table">
+                            <thead>
+                                <tr>
+                                    <th>S.No</th>
+                                    <th>Name</th>
+                                    <th>Phone</th>
+                                    <th>Email</th>
+                                    <th>Team</th>
+                                    <th>Captain IGN</th>
+                                    <th>In-Game UID</th>
+                                    <th>Roster</th>
+                                    <th>Tournament</th>
+                                    <th>Payment</th>
+                                    <th>Status</th>
+                                    <th>Registered</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody id="uecAdminRegistrationsSheetBody"></tbody>
+                        </table>
                     </div>
-                    <div id="uecAdminRegistrationsList" class="uec-admin-list"></div>
+
+                    <!-- Cards View (toggleable) -->
+                    <div id="uecAdminRegistrationsList" class="uec-admin-list" hidden></div>
                 </div>
             </section>
 
