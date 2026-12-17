@@ -148,6 +148,9 @@ class SiteSettingsUpdateRequest(BaseModel):
     tournamentsSubtitle: Optional[str] = None
     tournamentsStatus: Optional[str] = None
     contactEmail: Optional[str] = None
+    legalEntityName: Optional[str] = None
+    supportPhone: Optional[str] = None
+    businessAddress: Optional[str] = None
     discordUrl: Optional[str] = None
     instagramUrl: Optional[str] = None
     youtubeUrl: Optional[str] = None
@@ -1137,6 +1140,12 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             raw_updates["upiId"] = re.sub(r"\s+", "", str(raw_updates["upiId"] or ""))[:80]
         if "upiPayeeName" in raw_updates:
             raw_updates["upiPayeeName"] = str(raw_updates["upiPayeeName"] or "").strip()[:60] or "Unite Esports Community"
+        if "legalEntityName" in raw_updates:
+            raw_updates["legalEntityName"] = str(raw_updates["legalEntityName"] or "").strip()[:100] or "UNITE ESPORTS COMMUNITY (UEC)"
+        if "supportPhone" in raw_updates:
+            raw_updates["supportPhone"] = str(raw_updates["supportPhone"] or "").strip()[:30]
+        if "businessAddress" in raw_updates:
+            raw_updates["businessAddress"] = str(raw_updates["businessAddress"] or "").strip()[:240]
         if "googleSheetUrl" in raw_updates:
             raw_url = str(raw_updates["googleSheetUrl"] or "").strip()
             if raw_url:

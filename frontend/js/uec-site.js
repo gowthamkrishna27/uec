@@ -38,6 +38,18 @@
 
         if (cfg.contactEmail) {
             $('[data-uec-email]').text('Email : ' + cfg.contactEmail);
+            $('[data-uec-email-plain]').each(function () {
+                $(this).text(cfg.contactEmail);
+                if (this.tagName === 'A') {
+                    $(this).attr('href', 'mailto:' + cfg.contactEmail);
+                }
+            });
+        }
+        if (cfg.supportPhone) {
+            $('[data-uec-phone]').text(cfg.supportPhone);
+        }
+        if (cfg.businessAddress) {
+            $('[data-uec-address]').text(cfg.businessAddress);
         }
 
         var socialMap = {
@@ -849,6 +861,9 @@
             '          <button type="button" class="uec-reg-btn-secondary uec-reg-cancel-btn">Cancel</button>' +
             '          <button type="submit" id="uecRegSubmitBtn" class="uec-reg-btn-primary">Confirm Registration</button>' +
             '        </div>' +
+            '        <div style="text-align: center; font-size: 11px; color: #8b94a7; margin-top: 8px;">' +
+            '          By registering, you agree to our <a href="terms.html" target="_blank" style="color:#fca5a5;">Terms</a> &amp; <a href="refund-policy.html" target="_blank" style="color:#fca5a5;">Refund Policy</a>.' +
+            '        </div>' +
             '        <div id="uecRegRazorpayPowered" class="uec-reg-rzp-powered" style="display: none;">' +
             '          <span>Secured by</span>' +
             '          <svg viewBox="0 0 112 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Razorpay">' +
@@ -1001,7 +1016,7 @@
         $meta.append(
             $('<span>').append(document.createTextNode('Timings: '), $('<strong>').text(t.schedule || 'TBA')),
             $('<span>').addClass('uec-reg-head-sep').text('·'),
-            $('<span>').append(document.createTextNode('Entry: '), $('<strong>').text(t.entryFee || 'TBA')),
+            $('<span>').append(document.createTextNode('Event Pass: '), $('<strong>').text(t.entryFee || 'TBA')),
             $('<span>').addClass('uec-reg-head-sep').text('·'),
             $('<span>').text(slotsText)
         );
@@ -1602,7 +1617,7 @@
                     $('<div>').addClass('uec-t-hl-value').text(t.schedule || 'TBA')
                 ),
                 $('<div>').addClass('uec-t-hl-box').append(
-                    $('<span>').addClass('uec-t-hl-label').text('Entry Fee'),
+                    $('<span>').addClass('uec-t-hl-label').text('Event Pass Fee'),
                     $('<div>').addClass('uec-t-hl-value').text(t.entryFee || 'TBA')
                 )
             );

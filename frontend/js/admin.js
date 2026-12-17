@@ -439,6 +439,9 @@ $(document).ready(function () {
             $('#cfgTournamentsSubtitle').val(cfg.tournamentsSubtitle || '');
             $('#cfgTournamentsStatus').val(cfg.tournamentsStatus || '');
             $('#cfgContactEmail').val(cfg.contactEmail || '');
+            $('#cfgLegalEntityName').val(cfg.legalEntityName || 'UNITE ESPORTS COMMUNITY (UEC)');
+            $('#cfgSupportPhone').val(cfg.supportPhone || '');
+            $('#cfgBusinessAddress').val(cfg.businessAddress || '');
             $('#cfgDiscordUrl').val(cfg.discordUrl || '');
             $('#cfgInstagramUrl').val(cfg.instagramUrl || '');
             $('#cfgYoutubeUrl').val(cfg.youtubeUrl || '');
@@ -1244,6 +1247,9 @@ $(document).ready(function () {
                 tournamentsSubtitle: $.trim($('#cfgTournamentsSubtitle').val()),
                 tournamentsStatus: $.trim($('#cfgTournamentsStatus').val()),
                 contactEmail: $.trim($('#cfgContactEmail').val()),
+                legalEntityName: $.trim($('#cfgLegalEntityName').val()),
+                supportPhone: $.trim($('#cfgSupportPhone').val()),
+                businessAddress: $.trim($('#cfgBusinessAddress').val()),
                 discordUrl: $.trim($('#cfgDiscordUrl').val()),
                 instagramUrl: $.trim($('#cfgInstagramUrl').val()),
                 youtubeUrl: $.trim($('#cfgYoutubeUrl').val()),
