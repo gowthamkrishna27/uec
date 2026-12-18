@@ -1007,6 +1007,48 @@ body.uec-admin-page *::after {
   color: var(--adm-danger);
 }
 
+.uec-sheet-inline-mail {
+  background: transparent;
+  border: 0;
+  color: var(--adm-text-muted);
+  padding: 2px 6px;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.uec-sheet-inline-mail:hover:not(:disabled) {
+  color: var(--adm-success);
+}
+
+.uec-sheet-inline-mail:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.uec-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--adm-border);
+}
+
+.uec-sheet-resend-label {
+  padding: 0;
+  font-size: 12px;
+  color: var(--adm-text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.uec-sheet-resend-label input {
+  accent-color: var(--adm-accent);
+  cursor: pointer;
+}
+
 /* OBS Overlay & Broadcast Controls */
 .uec-ov-master-wrap {
   background: var(--adm-surface-2);

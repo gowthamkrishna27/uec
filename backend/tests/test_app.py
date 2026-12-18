@@ -1130,3 +1130,226 @@ async def test_linked_sheet_autosync_and_excel_export_endpoints(tmp_path: Path, 
         assert manual_res.json()["ok"] is True
         assert manual_res.json()["syncedCount"] == 1
 
+
+@pytest.mark.asyncio
+async def test_approval_mail_script_and_admin_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mail_service import build_approval_email
+    from backend.send_approval_mails import process_approved_mails
+
+    cfg = _make_settings(tmp_path)
+    cfg.smtp_host = "smtp.example.com"
+    cfg.smtp_port = 587
+    cfg.smtp_user = "bot@uec.gg"
+    cfg.smtp_password = "app-password"
+    cfg.smtp_from = "UEC <bot@uec.gg>"
+
+    store = SQLiteStore(cfg.db_path)
+    store.init()
+    t = store.create_tournament(
+        title="UEC Mail Cup",
+        game="BGMI",
+        schedule="Fri 8 PM",
+        entry_fee="Free",
+        prize="₹1,000",
+        status_label="Open",
+    )
+    reg_approved = store.create_registration(
+        tournament_id=t["id"],
+        tournament_title=t["title"],
+        game="BGMI",
+        uid="u-mail-1",
+        user_name="Alpha Cap",
+        user_email="alpha@uec.gg",
+        team_name="Alpha <Squad>",
+        captain_ign="AlphaIGN",
+        in_game_id="512345678",
+        squad_players="AlphaIGN, P2, P3, P4",
+        contact="9876543210",
+        status_label="Approved",
+    )
+    store.create_registration(
+        tournament_id=t["id"],
+        tournament_title=t["title"],
+        game="BGMI",
+        uid="u-mail-2",
+        user_name="Pending Cap",
+        user_email="pending@uec.gg",
+        team_name="Pending Squad",
+        captain_ign="PendIGN",
+        in_game_id="599999999",
+        squad_players="",
+        contact="9876543211",
+        status_label="Pending",
+    )
+    store.create_registration(
+        tournament_id=t["id"],
+        tournament_title=t["title"],
+        game="BGMI",
+        uid="u-mail-3",
+        user_name="No Email Cap",
+        user_email="",
+        team_name="NoEmail Squad",
+        captain_ign="NoMailIGN",
+        in_game_id="588888888",
+        squad_players="",
+        contact="9876543212",
+        status_label="Approved",
+    )
+
+    msg = build_approval_email(reg_approved, tournament=t, from_addr=cfg.smtp_from)
+    assert msg["To"] == "alpha@uec.gg"
+    assert "Alpha <Squad>" in msg["Subject"]
+    html_part = msg.get_body(preferencelist=("html",)).get_content()
+    assert "Alpha &lt;Squad&gt;" in html_part
+    assert reg_approved["inGameId"] in html_part
+    assert reg_approved["captainIgn"] in html_part
+
+    state_file = tmp_path / "sent_log.json"
+    dry_summary = process_approved_mails(store, cfg, dry_run=True, state_file=state_file)
+    assert dry_summary["approved_total"] == 2
+    assert dry_summary["would_send"] == 1
+    assert dry_summary["skipped_no_email"] == 1
+    assert not state_file.exists()
+
+    sent_calls = []
+
+    def fake_sender(reg, tournament, s_cfg):
+        sent_calls.append(reg["userEmail"])
+        return {"ok": True, "to": reg["userEmail"]}
+
+    send_summary = process_approved_mails(store, cfg, state_file=state_file, sender_fn=fake_sender)
+    assert send_summary["sent"] == 1
+    assert send_summary["skipped_no_email"] == 1
+    assert sent_calls == ["alpha@uec.gg"]
+
+    # Second run skips already-sent registration
+    second_summary = process_approved_mails(store, cfg, state_file=state_file, sender_fn=fake_sender)
+    assert second_summary["sent"] == 0
+    assert second_summary["skipped_already_sent"] == 1
+
+    # Admin approval endpoint triggers mailSent when SMTP is enabled
+    sent_log_default = tmp_path / "api_sent_log.json"
+    monkeypatch.setattr(main_module, "DEFAULT_SENT_LOG_PATH", sent_log_default)
+
+    hook_calls = []
+
+    async def fake_async_send(reg, tournament, s_cfg):
+        hook_calls.append(reg["userEmail"])
+        return {"ok": True, "to": reg["userEmail"]}
+
+    monkeypatch.setattr(main_module, "send_approval_email", fake_async_send)
+    monkeypatch.setattr(
+        main_module,
+        "verify_firebase_id_token",
+        lambda token, s_cfg: {
+            "uid": "admin-mail" if token == "admin-tok" else "player-hook",
+            "name": "Admin" if token == "admin-tok" else "HookCap",
+            "email": "admin@uec.gg" if token == "admin-tok" else "hookcap@uec.gg",
+            "photoURL": "",
+        },
+    )
+
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+               httpx.AsyncClient(transport=transport, base_url="http://testserver") as p1:
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "admin-tok"})).status_code == 200
+        assert (await p1.post("/api/auth/firebase", json={"id_token": "player-tok"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Hook Cup", "game": "BGMI", "schedule": "Sat 8 PM", "entryFee": "Free", "status": "Open"},
+        )
+        tid = t_res.json()["tournament"]["id"]
+        r_res = await p1.post(
+            f"/api/tournaments/{tid}/register",
+            json={
+                "teamName": "Hook Squad",
+                "captainIgn": "HookCap",
+                "inGameId": "544444444",
+                "squadPlayers": "HookCap",
+                "contact": "9876500000",
+            },
+        )
+        assert r_res.status_code == 201
+        rid = r_res.json()["registration"]["id"]
+
+        patch_res = await adm.patch(f"/api/admin/registrations/{rid}", json={"status": "Approved"})
+        assert patch_res.status_code == 200
+        assert patch_res.json()["mailSent"] is True
+        assert hook_calls == ["hookcap@uec.gg"]
+
+        # Bulk send-mails skips already-emailed squad unless resend=True
+        bulk_skip = await adm.post("/api/admin/registrations/send-mails", json={"tournamentId": tid, "resend": False})
+        assert bulk_skip.status_code == 200
+        assert bulk_skip.json()["sent"] == 0
+        assert bulk_skip.json()["skippedAlreadySent"] == 1
+
+        bulk_resend = await adm.post("/api/admin/registrations/send-mails", json={"tournamentId": tid, "resend": True})
+        assert bulk_resend.status_code == 200
+        assert bulk_resend.json()["sent"] == 1
+
+        # Single-registration send-mail endpoint works
+        single_res = await adm.post(f"/api/admin/registrations/{rid}/send-mail")
+        assert single_res.status_code == 200
+        assert single_res.json()["to"] == "hookcap@uec.gg"
+        assert len(hook_calls) == 3
+
+
+def test_mail_webhook_delivery_prefers_apps_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mail_service import send_approval_email_sync
+
+    cfg = _make_settings(tmp_path)
+    cfg.mail_webhook_url = "https://script.google.com/macros/s/test-mail/exec"
+    cfg.mail_webhook_secret = "uec-mail-sec"
+    cfg.smtp_user = "ignored@uec.gg"
+    cfg.smtp_password = "bad"
+    assert cfg.mail_webhook_enabled is True
+    assert cfg.mail_enabled is True
+
+    posted = []
+
+    class DummyResp:
+        status_code = 200
+
+        def json(self):
+            return {"ok": True}
+
+    class DummyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, json=None):
+            posted.append({"url": url, "json": json})
+            return DummyResp()
+
+    monkeypatch.setattr("backend.mail_service.httpx.Client", DummyClient)
+
+    res = send_approval_email_sync(
+        {
+            "id": "r1",
+            "userEmail": "team@uec.gg",
+            "teamName": "Webhook Squad",
+            "captainIgn": "WebCap",
+            "inGameId": "500111222",
+            "tournamentTitle": "Webhook Cup",
+            "game": "BGMI",
+        },
+        {"id": "1", "title": "Webhook Cup", "game": "BGMI", "schedule": "Sun 7 PM"},
+        cfg,
+    )
+    assert res["ok"] is True
+    assert res["provider"] == "webhook"
+    assert len(posted) == 1
+    assert posted[0]["url"] == cfg.mail_webhook_url
+    assert posted[0]["json"]["to"] == "team@uec.gg"
+    assert posted[0]["json"]["secret"] == "uec-mail-sec"
+    assert "Webhook Squad" in posted[0]["json"]["htmlBody"]
+
+

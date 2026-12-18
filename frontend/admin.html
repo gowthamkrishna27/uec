@@ -582,6 +582,19 @@
 
                     <!-- Cards View (toggleable) -->
                     <div id="uecAdminRegistrationsList" class="uec-admin-list" hidden></div>
+
+                    <div class="uec-sheet-footer">
+                        <span id="uecSendMailsMeta" class="uec-admin-muted">0 approved squads in current view</span>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                            <label class="uec-admin-check uec-sheet-resend-label" title="Re-send even to squads already emailed">
+                                <input type="checkbox" id="uecResendMailsCheck">
+                                <span>Include already sent</span>
+                            </label>
+                            <button type="button" id="uecSendApprovalMailsBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                <i class="fas fa-paper-plane mr-1"></i>Send Approval Mails
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </section>
 

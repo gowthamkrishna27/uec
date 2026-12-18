@@ -32,6 +32,13 @@ from .db import (
     TournamentNotFoundError,
 )
 from .firestore_store import FirestoreStore
+from .mail_service import (
+    DEFAULT_SENT_LOG_PATH,
+    is_valid_email,
+    load_sent_log,
+    mark_sent_in_log,
+    send_approval_email,
+)
 from .room_service import (
     decrypt_room_secret,
     encrypt_room_secret,
@@ -230,6 +237,11 @@ class TournamentRegisterRequest(BaseModel):
 
 class RegistrationStatusRequest(BaseModel):
     status: str
+
+
+class SendApprovalMailsRequest(BaseModel):
+    tournamentId: str = ""
+    resend: bool = False
 
 
 class OverlayRowPayload(BaseModel):
@@ -566,6 +578,30 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 "releasedAt": int(secret.get("roomReleasedAt") or rel_at),
             },
         }
+
+    async def _send_approval_mail_safe(
+        store: StoreType, reg: Dict[str, Any], tournament: Optional[Dict[str, Any]] = None
+    ) -> bool:
+        if not cfg.mail_enabled or reg.get("status") != "Approved":
+            return False
+        reg_id = str(reg.get("id") or "")
+        if not reg_id:
+            return False
+        sent_log = load_sent_log(DEFAULT_SENT_LOG_PATH)
+        if reg_id in sent_log:
+            return False
+        try:
+            t_info = tournament
+            if t_info is None:
+                tid = str(reg.get("tournamentId") or "")
+                t_info = next((t for t in store.list_tournaments() if str(t.get("id")) == tid), None)
+            res = await send_approval_email(reg, t_info, cfg)
+            if res.get("ok"):
+                mark_sent_in_log(reg, path=DEFAULT_SENT_LOG_PATH, sent_map=sent_log)
+                return True
+        except Exception as exc:
+            logger.warning("Approval email hook failed for %s: %s", reg_id, exc)
+        return False
 
     async def run_due_room_releases() -> Dict[str, Any]:
         if dispatch_lock.locked():
@@ -1038,6 +1074,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         reg = await _dispatch_single_registration_if_released(store, reg)
         if reg.get("status") == "Approved":
             await _sync_tournament_sheet_safe(store, str(tournament["id"]), force=False)
+            await _send_approval_mail_safe(store, reg, tournament=tournament)
         invalidate_site_data_cache()
         return {"registration": reg}
 
@@ -1228,17 +1265,26 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         if not store.update_registration_status(reg_id, status_clean):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
         notified = False
+        mail_sent = False
         if status_clean == "Approved":
             reg = store.get_registration_by_id(reg_id)
             if reg:
                 updated_reg = await _dispatch_single_registration_if_released(store, reg)
                 notified = int(updated_reg.get("roomNotifiedAt", 0) or 0) > 0
+                if prev_reg.get("status") != "Approved":
+                    mail_sent = await _send_approval_mail_safe(store, updated_reg)
         sheet_synced = False
         if status_clean == "Approved" or prev_reg.get("status") == "Approved":
             res = await _sync_tournament_sheet_safe(store, str(prev_reg.get("tournamentId", "")), force=False)
             sheet_synced = bool(res and res.get("ok"))
         invalidate_site_data_cache()
-        return {"updated": True, "status": status_clean, "roomNotified": notified, "sheetSynced": sheet_synced}
+        return {
+            "updated": True,
+            "status": status_clean,
+            "roomNotified": notified,
+            "sheetSynced": sheet_synced,
+            "mailSent": mail_sent,
+        }
 
     @app.put("/api/admin/tournaments/{tournament_id}/room")
     async def admin_set_tournament_room(
@@ -1320,6 +1366,88 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             await _sync_tournament_sheet_safe(store, str(existing.get("tournamentId", "")), force=False)
         invalidate_site_data_cache()
         return {"deleted": True}
+
+    @app.post("/api/admin/registrations/send-mails")
+    async def admin_send_approval_mails(body: SendApprovalMailsRequest, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        if not cfg.mail_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mail transport not configured. Set UEC_MAIL_WEBHOOK_URL or SMTP credentials in backend/.env.",
+            )
+        target_tid = (body.tournamentId or "").strip() or None
+        tournaments = {str(t.get("id")): t for t in store.list_tournaments()}
+        registrations = store.list_registrations(tournament_id=target_tid, limit=2000)
+        approved = [r for r in registrations if str(r.get("status") or "") == "Approved"]
+        sent_log = {} if body.resend else load_sent_log(DEFAULT_SENT_LOG_PATH)
+
+        sent = 0
+        skipped_already_sent = 0
+        skipped_no_email = 0
+        failed = 0
+        last_error = ""
+
+        for reg in approved:
+            reg_id = str(reg.get("id") or "")
+            to_email = str(reg.get("userEmail") or "").strip()
+            if not is_valid_email(to_email):
+                skipped_no_email += 1
+                continue
+            if not body.resend and reg_id in sent_log:
+                skipped_already_sent += 1
+                continue
+            tournament = tournaments.get(str(reg.get("tournamentId") or ""))
+            res = await send_approval_email(reg, tournament, cfg)
+            if res.get("ok"):
+                sent += 1
+                sent_log = mark_sent_in_log(reg, path=DEFAULT_SENT_LOG_PATH, sent_map=sent_log)
+            else:
+                failed += 1
+                last_error = str(res.get("error") or res.get("reason") or "Send failed")
+
+        return {
+            "ok": failed == 0,
+            "approvedTotal": len(approved),
+            "sent": sent,
+            "skippedAlreadySent": skipped_already_sent,
+            "skippedNoEmail": skipped_no_email,
+            "failed": failed,
+            "lastError": last_error,
+        }
+
+    @app.post("/api/admin/registrations/{reg_id}/send-mail")
+    async def admin_send_single_approval_mail(reg_id: str, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        if not cfg.mail_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mail transport not configured. Set UEC_MAIL_WEBHOOK_URL or SMTP credentials in backend/.env.",
+            )
+        reg = store.get_registration_by_id(reg_id)
+        if not reg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found.")
+        if reg.get("status") != "Approved":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Only Approved registrations can receive approval emails.",
+            )
+        if not is_valid_email(str(reg.get("userEmail") or "")):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="This registration does not have a valid email address.",
+            )
+        tid = str(reg.get("tournamentId") or "")
+        tournament = store.get_tournament(tid)
+        res = await send_approval_email(reg, tournament, cfg)
+        if not res.get("ok"):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(res.get("error") or res.get("reason") or "Failed to send approval email."),
+            )
+        mark_sent_in_log(reg, path=DEFAULT_SENT_LOG_PATH)
+        return {"ok": True, "to": reg.get("userEmail", "")}
 
     @app.put("/api/admin/tournaments/{tournament_id}/sheet")
     async def admin_set_tournament_sheet(

@@ -130,6 +130,20 @@ class Settings:
         self.google_sheet_id: str = _clean_env_val("UEC_GOOGLE_SHEET_ID", "GOOGLE_SHEET_ID")
         self.google_sheet_webhook_url: str = _clean_env_val("UEC_GOOGLE_SHEET_WEBHOOK_URL", "GOOGLE_SHEET_WEBHOOK_URL")
 
+        self.smtp_host: str = _clean_env_val("UEC_SMTP_HOST", "SMTP_HOST") or "smtp.gmail.com"
+        smtp_port_raw = _clean_env_val("UEC_SMTP_PORT", "SMTP_PORT") or "587"
+        try:
+            self.smtp_port: int = int(smtp_port_raw)
+        except ValueError:
+            self.smtp_port = 587
+        self.smtp_user: str = _clean_env_val("UEC_SMTP_USER", "SMTP_USER")
+        self.smtp_password: str = _clean_env_val("UEC_SMTP_PASSWORD", "SMTP_PASSWORD")
+        self.smtp_from: str = _clean_env_val("UEC_SMTP_FROM", "SMTP_FROM") or self.smtp_user
+        smtp_ssl_raw = _clean_env_val("UEC_SMTP_USE_SSL", "SMTP_USE_SSL").lower()
+        self.smtp_use_ssl: bool = smtp_ssl_raw in ("1", "true", "yes") or self.smtp_port == 465
+        self.mail_webhook_url: str = _clean_env_val("UEC_MAIL_WEBHOOK_URL", "MAIL_WEBHOOK_URL")
+        self.mail_webhook_secret: str = _clean_env_val("UEC_MAIL_WEBHOOK_SECRET", "MAIL_WEBHOOK_SECRET")
+
     @property
     def firebase_config(self) -> Dict[str, str]:
         return {
@@ -156,6 +170,18 @@ class Settings:
     @property
     def whatsapp_enabled(self) -> bool:
         return bool(self.whatsapp_meta_enabled or self.whatsapp_webhook_url)
+
+    @property
+    def smtp_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_user and self.smtp_password)
+
+    @property
+    def mail_webhook_enabled(self) -> bool:
+        return bool(self.mail_webhook_url)
+
+    @property
+    def mail_enabled(self) -> bool:
+        return bool(self.mail_webhook_enabled or self.smtp_enabled)
 
 
 settings = Settings()

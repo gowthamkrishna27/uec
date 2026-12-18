@@ -835,12 +835,41 @@ $(document).ready(function () {
                 });
         }
 
+        function sendSingleApprovalMail(reg, $btn) {
+            var origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id) + '/send-mail', {
+                method: 'POST'
+            })
+                .then(function (r) {
+                    return r.json().then(function (body) {
+                        if (!r.ok) {
+                            throw new Error((body && body.detail) || 'Failed to send email.');
+                        }
+                        return body;
+                    });
+                })
+                .then(function (res) {
+                    notify('Approval email sent to ' + (res.to || reg.userEmail || 'squad') + '.');
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Could not send approval email.');
+                })
+                .finally(function () {
+                    $btn.prop('disabled', false).html(origHtml);
+                });
+        }
+
         function renderRegistrations() {
             var $list = $('#uecAdminRegistrationsList').empty();
             var $tbody = $('#uecAdminRegistrationsSheetBody').empty();
             var filtered = getFilteredRegistrations();
             var approvedCount = filtered.filter(function (r) { return (r.status || '') === 'Approved'; }).length;
             $('#uecRegApprovedBadge').text(approvedCount + ' approved');
+            $('#uecSendMailsMeta').text(
+                approvedCount + ' approved squad' + (approvedCount === 1 ? '' : 's') + ' in current view'
+            );
+            $('#uecSendApprovalMailsBtn').prop('disabled', approvedCount === 0);
 
             if (!filtered.length) {
                 $list.append($('<div>').addClass('uec-admin-empty').text('No tournament registrations match the current filter.'));
@@ -871,6 +900,19 @@ $(document).ready(function () {
                     updateRegistrationStatusInline(reg.id, $sheetSelect.val());
                 });
 
+                var canMail = stVal === 'Approved' && Boolean($.trim(reg.userEmail || ''));
+                var $sheetMail = $('<button>')
+                    .attr({
+                        type: 'button',
+                        title: canMail ? ('Send approval email to ' + reg.userEmail) : 'Approve squad with email to send'
+                    })
+                    .addClass('uec-sheet-inline-mail')
+                    .prop('disabled', !canMail)
+                    .html('<i class="fas fa-paper-plane"></i>')
+                    .on('click', function () {
+                        sendSingleApprovalMail(reg, $(this));
+                    });
+
                 var $sheetDel = $('<button>')
                     .attr({ type: 'button', title: 'Delete registration' })
                     .addClass('uec-sheet-inline-del')
@@ -892,7 +934,7 @@ $(document).ready(function () {
                     $('<td>').text(payLabel),
                     $('<td>').append($sheetSelect),
                     $('<td>').text(createdText),
-                    $('<td>').append($sheetDel)
+                    $('<td>').css('white-space', 'nowrap').append($sheetMail, $sheetDel)
                 );
                 $tbody.append($tr);
 
@@ -942,6 +984,18 @@ $(document).ready(function () {
                     updateRegistrationStatusInline(reg.id, $select.val());
                 });
 
+                var $cardMail = $('<button>')
+                    .attr({
+                        type: 'button',
+                        title: canMail ? ('Send approval email to ' + reg.userEmail) : 'Approve squad with email to send'
+                    })
+                    .addClass('uec-admin-btn')
+                    .prop('disabled', !canMail)
+                    .html('<i class="fas fa-paper-plane"></i>')
+                    .on('click', function () {
+                        sendSingleApprovalMail(reg, $(this));
+                    });
+
                 var $del = $('<button>')
                     .attr('type', 'button')
                     .addClass('uec-admin-btn uec-admin-btn-danger')
@@ -950,7 +1004,7 @@ $(document).ready(function () {
                         deleteRegistrationInline(reg.id);
                     });
 
-                $actions.append($select, $del);
+                $actions.append($select, $cardMail, $del);
                 $row.append($info, $actions);
                 $list.append($row);
             });
@@ -1335,6 +1389,47 @@ $(document).ready(function () {
 
         $('#uecRegFilterTournament, #uecRegFilterStatus').on('change', renderRegistrations);
         $('#uecRegSearch').on('input', renderRegistrations);
+
+        $('#uecSendApprovalMailsBtn').on('click', function () {
+            var $btn = $(this);
+            var origHtml = $btn.html();
+            var tournamentId = $('#uecRegFilterTournament').val() || '';
+            var resend = $('#uecResendMailsCheck').is(':checked');
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
+            window.UECAuth.apiFetch('/api/admin/registrations/send-mails', {
+                method: 'POST',
+                body: JSON.stringify({ tournamentId: tournamentId, resend: resend })
+            })
+                .then(function (r) {
+                    return r.json().then(function (body) {
+                        if (!r.ok) {
+                            throw new Error((body && body.detail) || 'Failed to send approval emails.');
+                        }
+                        return body;
+                    });
+                })
+                .then(function (res) {
+                    var sent = Number(res.sent || 0);
+                    var skipped = Number(res.skippedAlreadySent || 0);
+                    var failed = Number(res.failed || 0);
+                    if (failed > 0) {
+                        notify('Sent ' + sent + ' email(s); ' + failed + ' failed: ' + (res.lastError || 'Check mail config'));
+                    } else if (sent > 0) {
+                        notify('Sent ' + sent + ' approval email' + (sent === 1 ? '' : 's') + '.');
+                    } else if (skipped > 0) {
+                        notify('All ' + skipped + ' approved squad(s) were already emailed. Check "Include already sent" to re-send.');
+                    } else {
+                        notify('No eligible approved squads with emails found.');
+                    }
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Failed to send approval emails.');
+                })
+                .finally(function () {
+                    $btn.html(origHtml);
+                    renderRegistrations();
+                });
+        });
 
         $('#uecToggleSheetSetupBtn').on('click', function () {
             var $drawer = $('#uecSheetSetupDrawer');
