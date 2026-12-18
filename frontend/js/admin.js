@@ -600,11 +600,13 @@ $(document).ready(function () {
             $('#uecRoomPassInput').val(t.roomPassword || '');
             $('#uecRoomReleaseInput').val(toDatetimeLocalValue(t.roomReleaseAt));
             var waEnabled = Boolean(cachedOverview && cachedOverview.whatsappEnabled);
-            $('#uecRoomWaNote').text(
-                waEnabled
-                    ? 'WhatsApp Cloud API / webhook is active — eligible squads will receive automatic messages.'
-                    : 'WhatsApp API keys not configured in backend/.env yet (dashboard credentials still unlock automatically).'
-            );
+            var mailEnabled = Boolean(cachedOverview && cachedOverview.mailEnabled);
+            var parts = [
+                waEnabled ? 'WhatsApp auto-push: ON' : 'WhatsApp API: OFF',
+                mailEnabled ? 'Email auto-push: ON' : 'Email transport: OFF'
+            ];
+            $('#uecRoomWaNote').text(parts.join(' · ') + ' (player dashboards also unlock at release time).');
+            $('#uecRoomSendMailsBtn').prop('disabled', !(t.hasRoomCredentials && mailEnabled));
             $('#uecRoomModalBackdrop').addClass('is-open');
         }
 
@@ -1672,7 +1674,7 @@ $(document).ready(function () {
                     releaseAt = parsed;
                 }
             }
-            $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn').prop('disabled', true);
+            $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn, #uecRoomSendMailsBtn').prop('disabled', true);
             window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(activeRoomTournamentId) + '/room', {
                 method: 'PUT',
                 body: JSON.stringify({
@@ -1692,10 +1694,17 @@ $(document).ready(function () {
                 var d = (data && data.dispatch) || {};
                 var note = 'Room credentials saved cleanly.';
                 if (releaseNow || (releaseAt > 0 && releaseAt <= Date.now())) {
-                    if (d.sent > 0) {
-                        note = 'Room released & WhatsApp sent to ' + d.sent + ' squad(s).';
-                    } else if (d.unconfigured) {
-                        note = 'Room released to player dashboards (WhatsApp API unconfigured).';
+                    var channels = [];
+                    if (Number(d.sent || 0) > 0) {
+                        channels.push('WhatsApp: ' + d.sent);
+                    }
+                    if (Number(d.mailSent || 0) > 0) {
+                        channels.push('Email: ' + d.mailSent);
+                    }
+                    if (channels.length) {
+                        note = 'Room released & sent (' + channels.join(', ') + ' squad(s)).';
+                    } else if (d.unconfigured && d.mailUnconfigured) {
+                        note = 'Room released to player dashboards (WhatsApp & Email unconfigured).';
                     } else {
                         note = 'Room released to eligible dashboards.';
                     }
@@ -1708,9 +1717,46 @@ $(document).ready(function () {
             }).catch(function (err) {
                 notify((err && err.message) || 'Could not save room credentials.');
             }).finally(function () {
-                $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn').prop('disabled', false);
+                $('#uecRoomSaveBtn, #uecRoomReleaseNowBtn, #uecRoomSendMailsBtn').prop('disabled', false);
             });
         }
+
+        $('#uecRoomSendMailsBtn').on('click', function () {
+            if (!activeRoomTournamentId) {
+                return;
+            }
+            var $btn = $(this);
+            var origHtml = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
+            window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(activeRoomTournamentId) + '/room/send-mails', {
+                method: 'POST',
+                body: JSON.stringify({ resend: false })
+            }).then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Failed to send room emails.');
+                    }
+                    return body;
+                });
+            }).then(function (res) {
+                var sent = Number(res.sent || 0);
+                var skipped = Number(res.skippedAlreadySent || 0);
+                var failed = Number(res.failed || 0);
+                if (failed > 0) {
+                    notify('Room mails: ' + sent + ' sent, ' + failed + ' failed (' + (res.lastError || 'check config') + ').');
+                } else if (sent > 0) {
+                    notify('Room ID & Password emailed to ' + sent + ' approved squad(s).');
+                } else if (skipped > 0) {
+                    notify('All ' + skipped + ' squad(s) already received this Room ID & Password.');
+                } else {
+                    notify('No approved squads with email addresses found.');
+                }
+            }).catch(function (err) {
+                notify((err && err.message) || 'Could not send room emails.');
+            }).finally(function () {
+                $btn.prop('disabled', false).html(origHtml);
+            });
+        });
 
         $('#uecRoomModalClose').on('click', closeRoomModal);
         $('#uecRoomModalBackdrop').on('click', function (e) {

@@ -1201,6 +1201,7 @@ async def test_approval_mail_script_and_admin_hook(tmp_path: Path, monkeypatch: 
     assert "Alpha <Squad>" in msg["Subject"]
     html_part = msg.get_body(preferencelist=("html",)).get_content()
     assert "Alpha &lt;Squad&gt;" in html_part
+    assert "https://uec.pages.dev/img/UEC-logo.png" in html_part
     assert reg_approved["inGameId"] in html_part
     assert reg_approved["captainIgn"] in html_part
 
@@ -1351,5 +1352,116 @@ def test_mail_webhook_delivery_prefers_apps_script(tmp_path: Path, monkeypatch: 
     assert posted[0]["json"]["to"] == "team@uec.gg"
     assert posted[0]["json"]["secret"] == "uec-mail-sec"
     assert "Webhook Squad" in posted[0]["json"]["htmlBody"]
+
+
+@pytest.mark.asyncio
+async def test_room_credentials_push_to_mail(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.send_approval_mails import process_room_mails
+
+    cfg = _make_settings(tmp_path)
+    cfg.mail_webhook_url = "https://script.google.com/macros/s/test-room-mail/exec"
+    monkeypatch.setattr(main_module, "DEFAULT_SENT_LOG_PATH", tmp_path / "approval_sent.json")
+    monkeypatch.setattr(main_module, "DEFAULT_ROOM_SENT_LOG_PATH", tmp_path / "room_sent.json")
+
+    room_mail_calls = []
+
+    async def fake_room_mail(reg, tournament, room_id, room_password, s_cfg):
+        room_mail_calls.append(
+            {
+                "email": reg.get("userEmail"),
+                "team": reg.get("teamName"),
+                "roomId": room_id,
+                "roomPassword": room_password,
+            }
+        )
+        return {"ok": True, "to": reg.get("userEmail")}
+
+    async def fake_approval_mail(reg, tournament, s_cfg):
+        return {"ok": True, "to": reg.get("userEmail")}
+
+    monkeypatch.setattr(main_module, "send_room_credentials_email", fake_room_mail)
+    monkeypatch.setattr(main_module, "send_approval_email", fake_approval_mail)
+    monkeypatch.setattr(
+        main_module,
+        "verify_firebase_id_token",
+        lambda token, s_cfg: {
+            "uid": "adm-rm" if token == "adm" else ("u1-rm" if token == "p1" else "u2-rm"),
+            "name": "Admin" if token == "adm" else ("Cap1" if token == "p1" else "Cap2"),
+            "email": "admin@uec.gg" if token == "adm" else ("cap1@uec.gg" if token == "p1" else "cap2@uec.gg"),
+            "photoURL": "",
+        },
+    )
+
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as adm, \
+               httpx.AsyncClient(transport=transport, base_url="http://testserver") as p1, \
+               httpx.AsyncClient(transport=transport, base_url="http://testserver") as p2:
+        assert (await adm.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+        assert (await p1.post("/api/auth/firebase", json={"id_token": "p1"})).status_code == 200
+        assert (await p2.post("/api/auth/firebase", json={"id_token": "p2"})).status_code == 200
+
+        t_res = await adm.post(
+            "/api/admin/tournaments",
+            json={"title": "Room Mail Cup", "game": "BGMI", "entryFee": "Free", "status": "Open"},
+        )
+        tid = t_res.json()["tournament"]["id"]
+
+        r1 = (await p1.post(
+            f"/api/tournaments/{tid}/register",
+            json={"teamName": "Alpha", "captainIgn": "Cap1", "inGameId": "111", "contact": "9876543210"},
+        )).json()["registration"]["id"]
+        r2 = (await p2.post(
+            f"/api/tournaments/{tid}/register",
+            json={"teamName": "Beta", "captainIgn": "Cap2", "inGameId": "222", "contact": "9876543211"},
+        )).json()["registration"]["id"]
+
+        # Approve only P1 first
+        assert (await adm.patch(f"/api/admin/registrations/{r1}", json={"status": "Approved"})).status_code == 200
+
+        # Release Room ID & Password -> emails P1 automatically, not Pending P2
+        rel = await adm.put(
+            f"/api/admin/tournaments/{tid}/room",
+            json={"roomId": "990011", "roomPassword": "PASS1", "releaseNow": True},
+        )
+        assert rel.status_code == 200
+        assert rel.json()["dispatch"]["mailSent"] == 1
+        assert len(room_mail_calls) == 1
+        assert room_mail_calls[0] == {"email": "cap1@uec.gg", "team": "Alpha", "roomId": "990011", "roomPassword": "PASS1"}
+
+        # Approving P2 after release -> immediately pushes Room ID & Password email to P2
+        assert (await adm.patch(f"/api/admin/registrations/{r2}", json={"status": "Approved"})).status_code == 200
+        assert len(room_mail_calls) == 2
+        assert room_mail_calls[1] == {"email": "cap2@uec.gg", "team": "Beta", "roomId": "990011", "roomPassword": "PASS1"}
+
+        # Manual Send Room Mails button skips already-sent unless resend=True
+        btn_skip = await adm.post(f"/api/admin/tournaments/{tid}/room/send-mails", json={"resend": False})
+        assert btn_skip.status_code == 200
+        assert btn_skip.json()["sent"] == 0
+        assert btn_skip.json()["skippedAlreadySent"] == 2
+
+        btn_resend = await adm.post(f"/api/admin/tournaments/{tid}/room/send-mails", json={"resend": True})
+        assert btn_resend.status_code == 200
+        assert btn_resend.json()["sent"] == 2
+
+        # Updating Room Password automatically emails new credentials to both squads
+        rel2 = await adm.put(
+            f"/api/admin/tournaments/{tid}/room",
+            json={"roomId": "990011", "roomPassword": "PASS2", "releaseNow": True},
+        )
+        assert rel2.status_code == 200
+        assert rel2.json()["dispatch"]["mailSent"] == 2
+
+        # CLI process_room_mails also works cleanly
+        cli_calls = []
+        cli_summary = process_room_mails(
+            main_module.create_store(cfg),
+            cfg,
+            tournament_id=tid,
+            state_file=tmp_path / "cli_room_sent.json",
+            sender_fn=lambda reg, t, rid, rpw, s_cfg: (cli_calls.append((reg["userEmail"], rid, rpw)) or {"ok": True}),
+        )
+        assert cli_summary["sent"] == 2
+        assert len(cli_calls) == 2
 
 

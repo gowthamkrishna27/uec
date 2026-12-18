@@ -953,10 +953,10 @@
 
     <!-- Room Credentials Modal -->
     <div id="uecRoomModalBackdrop" class="uec-reg-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uecRoomModalTitle">
-        <div class="uec-reg-modal is-compact" style="max-width: 480px;">
+        <div class="uec-reg-modal is-compact" style="max-width: 540px;">
             <div class="uec-reg-modal-head">
                 <div>
-                    <div class="uec-reg-modal-kicker">ENCRYPTED STORAGE · WHATSAPP AUTO-RELEASE</div>
+                    <div class="uec-reg-modal-kicker">ENCRYPTED STORAGE · WHATSAPP &amp; EMAIL AUTO-RELEASE</div>
                     <h3 id="uecRoomModalTitle">Room Credentials</h3>
                     <div class="uec-reg-head-meta" id="uecRoomModalSub"></div>
                 </div>
@@ -978,11 +978,14 @@
                         <label class="uec-admin-label" for="uecRoomReleaseInput">Scheduled Release Time</label>
                         <input type="datetime-local" id="uecRoomReleaseInput" class="uec-admin-input">
                         <small class="uec-admin-muted" style="display: block; margin-top: 4px; font-size: 11px;">
-                            At this time, eligible Approved squads automatically receive WhatsApp details and see them on their dashboard. Leave blank or click Release Now to send immediately.
+                            At this time, eligible Approved squads automatically receive WhatsApp &amp; Email details and see them on their dashboard. Leave blank or click Release Now to send immediately.
                         </small>
                     </div>
                     <div id="uecRoomWaNote" class="mb-3 uec-admin-muted" style="font-size: 11.5px;"></div>
-                    <div class="uec-reg-actions">
+                    <div class="uec-reg-actions flex-wrap">
+                        <button type="button" id="uecRoomSendMailsBtn" class="uec-admin-btn">
+                            <i class="fas fa-paper-plane mr-1"></i>Send Room Mails
+                        </button>
                         <button type="submit" id="uecRoomSaveBtn" class="uec-admin-btn">Save Schedule</button>
                         <button type="button" id="uecRoomReleaseNowBtn" class="uec-admin-btn uec-admin-btn-primary">Save &amp; Release Now</button>
                     </div>

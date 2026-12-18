@@ -33,11 +33,15 @@ from .db import (
 )
 from .firestore_store import FirestoreStore
 from .mail_service import (
+    DEFAULT_ROOM_SENT_LOG_PATH,
     DEFAULT_SENT_LOG_PATH,
     is_valid_email,
     load_sent_log,
     mark_sent_in_log,
+    room_mail_key,
+    save_sent_log,
     send_approval_email,
+    send_room_credentials_email,
 )
 from .room_service import (
     decrypt_room_secret,
@@ -241,6 +245,10 @@ class RegistrationStatusRequest(BaseModel):
 
 class SendApprovalMailsRequest(BaseModel):
     tournamentId: str = ""
+    resend: bool = False
+
+
+class SendRoomMailsRequest(BaseModel):
     resend: bool = False
 
 
@@ -499,21 +507,71 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             state["store"] = create_store(cfg)
         return state["store"]
 
+    async def _send_room_mail_for_reg(
+        reg: Dict[str, Any],
+        tournament_row: Dict[str, Any],
+        room_id: str,
+        room_pw: str,
+        room_log: Dict[str, Any],
+        force: bool = False,
+    ) -> Tuple[bool, str]:
+        if not cfg.mail_enabled or reg.get("status") != "Approved":
+            return False, "skipped"
+        reg_id = str(reg.get("id") or "")
+        to_email = str(reg.get("userEmail") or "").strip()
+        if not reg_id or not is_valid_email(to_email):
+            return False, "no_email"
+        k = room_mail_key(reg_id, room_id, room_pw)
+        if not force and k in room_log:
+            return False, "already_sent"
+        try:
+            res = await send_room_credentials_email(reg, tournament_row, room_id, room_pw, cfg)
+            if res.get("ok"):
+                room_log[k] = {
+                    "registrationId": reg_id,
+                    "email": to_email,
+                    "teamName": str(reg.get("teamName") or "").strip(),
+                    "tournamentId": str(tournament_row.get("id") or "").strip(),
+                    "sentAt": int(time.time() * 1000),
+                }
+                save_sent_log(room_log, DEFAULT_ROOM_SENT_LOG_PATH)
+                return True, "sent"
+            return False, str(res.get("error") or res.get("reason") or "failed")
+        except Exception as exc:
+            logger.warning("Room mail failed for %s: %s", reg_id, exc)
+            return False, str(exc)
+
     async def _dispatch_room_for_tournament(
         store: StoreType, secret_row: Dict[str, Any], force_all: bool = False
     ) -> Dict[str, Any]:
         room_id = decrypt_room_secret(secret_row.get("roomIdEnc", ""), cfg)
         room_pw = decrypt_room_secret(secret_row.get("roomPasswordEnc", ""), cfg)
         if not (room_id and room_pw):
-            return {"sent": 0, "failed": 0, "skipped": 0, "unconfigured": not cfg.whatsapp_enabled}
+            return {
+                "sent": 0,
+                "failed": 0,
+                "skipped": 0,
+                "unconfigured": not cfg.whatsapp_enabled,
+                "mailSent": 0,
+                "mailFailed": 0,
+                "mailUnconfigured": not cfg.mail_enabled,
+            }
 
         regs = store.list_registrations_for_room_dispatch(
             secret_row["id"], only_unnotified=not force_all
         )
         now_ms = int(time.time() * 1000)
         store.mark_tournament_room_released(secret_row["id"], now_ms)
-        if not regs:
-            return {"sent": 0, "failed": 0, "skipped": 0, "unconfigured": not cfg.whatsapp_enabled}
+        if not regs and not cfg.mail_enabled:
+            return {
+                "sent": 0,
+                "failed": 0,
+                "skipped": 0,
+                "unconfigured": not cfg.whatsapp_enabled,
+                "mailSent": 0,
+                "mailFailed": 0,
+                "mailUnconfigured": True,
+            }
 
         sent = 0
         failed = 0
@@ -533,11 +591,31 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 else:
                     store.mark_registration_room_notification(reg["id"], 0, res.get("error", "Send failed"))
                     failed += 1
+
+        mail_sent = 0
+        mail_failed = 0
+        if cfg.mail_enabled:
+            mail_regs = regs if force_all else store.list_registrations_for_room_dispatch(
+                secret_row["id"], only_unnotified=False
+            )
+            room_log = load_sent_log(DEFAULT_ROOM_SENT_LOG_PATH)
+            for reg in mail_regs:
+                ok_mail, status_mail = await _send_room_mail_for_reg(
+                    reg, secret_row, room_id, room_pw, room_log, force=force_all
+                )
+                if ok_mail:
+                    mail_sent += 1
+                elif status_mail not in ("skipped", "no_email", "already_sent"):
+                    mail_failed += 1
+
         return {
             "sent": sent,
             "failed": failed,
             "skipped": skipped,
             "unconfigured": not cfg.whatsapp_enabled,
+            "mailSent": mail_sent,
+            "mailFailed": mail_failed,
+            "mailUnconfigured": not cfg.mail_enabled,
         }
 
     async def _dispatch_single_registration_if_released(
@@ -569,6 +647,10 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
                 err_txt = str(res.get("error", "") or "")
                 store.mark_registration_room_notification(reg["id"], 0, err_txt)
                 reg = {**reg, "roomNotifyError": err_txt}
+
+        if cfg.mail_enabled:
+            room_log = load_sent_log(DEFAULT_ROOM_SENT_LOG_PATH)
+            await _send_room_mail_for_reg(reg, secret, room_id, room_pw, room_log, force=False)
 
         return {
             **reg,
@@ -1123,6 +1205,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         return {
             "dbBackend": store.backend_name,
             "whatsappEnabled": cfg.whatsapp_enabled,
+            "mailEnabled": cfg.mail_enabled,
             "googleSheetsServiceEmail": get_service_account_email(cfg),
             "stats": store.get_stats(),
             "settings": admin_settings,
@@ -1354,6 +1437,63 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         summary = await _dispatch_room_for_tournament(store, secret, force_all=False)
         invalidate_site_data_cache()
         return {"dispatch": summary}
+
+    @app.post("/api/admin/tournaments/{tournament_id}/room/send-mails")
+    async def admin_send_tournament_room_mails(
+        tournament_id: str,
+        request: Request,
+        body: Optional[SendRoomMailsRequest] = None,
+    ) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        if not cfg.mail_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mail transport not configured. Set UEC_MAIL_WEBHOOK_URL or SMTP credentials in backend/.env.",
+            )
+        secret = store.get_tournament_room_secret(tournament_id)
+        if not secret:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tournament not found.")
+        room_id = decrypt_room_secret(secret.get("roomIdEnc", ""), cfg)
+        room_pw = decrypt_room_secret(secret.get("roomPasswordEnc", ""), cfg)
+        if not (room_id and room_pw):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Save Room ID and Password before emailing squads.",
+            )
+
+        resend = bool(body and body.resend)
+        regs = store.list_registrations_for_room_dispatch(secret["id"], only_unnotified=False)
+        room_log = {} if resend else load_sent_log(DEFAULT_ROOM_SENT_LOG_PATH)
+
+        sent = 0
+        already_sent = 0
+        no_email = 0
+        failed = 0
+        last_error = ""
+        for reg in regs:
+            ok_mail, st_mail = await _send_room_mail_for_reg(
+                reg, secret, room_id, room_pw, room_log, force=resend
+            )
+            if ok_mail:
+                sent += 1
+            elif st_mail == "already_sent":
+                already_sent += 1
+            elif st_mail in ("no_email", "skipped"):
+                no_email += 1
+            else:
+                failed += 1
+                last_error = st_mail
+
+        return {
+            "ok": failed == 0,
+            "eligibleTotal": len(regs),
+            "sent": sent,
+            "skippedAlreadySent": already_sent,
+            "skippedNoEmail": no_email,
+            "failed": failed,
+            "lastError": last_error,
+        }
 
     @app.delete("/api/admin/registrations/{reg_id}")
     async def admin_delete_registration(reg_id: str, request: Request) -> dict:
