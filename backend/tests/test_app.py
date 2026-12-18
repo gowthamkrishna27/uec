@@ -71,6 +71,7 @@ def test_store_interfaces_match() -> None:
         "delete_blog_post",
         "list_team_members",
         "create_team_member",
+        "update_team_member",
         "delete_team_member",
         "get_overlay_state",
         "set_overlay_state",
@@ -174,6 +175,23 @@ async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatc
         assert tm_res.status_code == 201
         assert tm_res.json()["member"]["photoUrl"] == "https://cdn.example.com/capx.png"
         assert tm_res.json()["member"]["linkUrl"] == "https://instagram.com/captainx"
+        tm_id = tm_res.json()["member"]["id"]
+
+        tm_upd = await admin_client.patch(
+            f"/api/admin/team/{tm_id}",
+            json={
+                "name": "CaptainX Pro",
+                "role": "Founder & IGL",
+                "bio": "Leads UEC Core",
+                "photoUrl": "https://cdn.example.com/capx-new.png",
+                "linkUrl": "https://instagram.com/captainx_pro",
+            },
+        )
+        assert tm_upd.status_code == 200
+        assert tm_upd.json()["member"]["name"] == "CaptainX Pro"
+        assert tm_upd.json()["member"]["role"] == "Founder & IGL"
+        assert tm_upd.json()["member"]["photoUrl"] == "https://cdn.example.com/capx-new.png"
+        assert (await admin_client.patch("/api/admin/team/999999", json={"name": "X", "role": "Y"})).status_code == 404
 
         assert (await admin_client.delete(f"/api/admin/messages/{msg_id}")).status_code == 200
         assert (await admin_client.post("/api/admin/members/uid_member_1/ban", json={"banned": True})).status_code == 200
@@ -182,7 +200,8 @@ async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatc
         assert len(site_after["tournaments"]) == 1
         assert len(site_after["blog"]) == 1
         assert len(site_after["team"]) == 5
-        assert site_after["team"][-1]["linkUrl"] == "https://instagram.com/captainx"
+        assert site_after["team"][-1]["name"] == "CaptainX Pro"
+        assert site_after["team"][-1]["linkUrl"] == "https://instagram.com/captainx_pro"
 
         # Deleting all team members keeps DB empty even after re-init (no resurrection of defaults)
         for m in site_after["team"]:

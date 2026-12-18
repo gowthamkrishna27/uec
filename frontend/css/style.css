@@ -4150,8 +4150,7 @@ body.uec-discord-page header.main_menu {
   color: #fff;
 }
 
-.uec-social-card,
-.uec-team-card {
+.uec-social-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4164,6 +4163,67 @@ body.uec-discord-page header.main_menu {
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
+.uec-team-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  background-color: #0b111f;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top: 2px solid rgba(255, 0, 0, 0.55);
+  border-radius: 10px;
+  overflow: hidden;
+  height: 100%;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.uec-team-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 0, 0, 0.16), rgba(8, 12, 22, 0.96) 72%);
+}
+
+.uec-team-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(11, 17, 31, 0) 42%, rgba(11, 17, 31, 0.94) 100%);
+  pointer-events: none;
+}
+
+.uec-team-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.uec-team-card:hover .uec-team-media img {
+  transform: scale(1.05);
+}
+
+.uec-team-media.is-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.uec-team-media.is-icon::after {
+  background: linear-gradient(180deg, rgba(11, 17, 31, 0) 58%, rgba(11, 17, 31, 0.9) 100%);
+}
+
+.uec-team-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 16px 20px 20px;
+}
+
 .uec-social-card i {
   font-size: 28px;
   color: #ff0000;
@@ -4171,36 +4231,70 @@ body.uec-discord-page header.main_menu {
 }
 
 .uec-team-avatar {
-  width: 64px;
-  height: 64px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   background-color: rgba(255, 0, 0, 0.14);
-  border: 1px solid rgba(255, 0, 0, 0.35);
+  border: 1px solid rgba(255, 0, 0, 0.4);
   color: #fff;
-  font-size: 22px;
+  font-size: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 16px;
-  overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
-.uec-team-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
+.uec-social-card h4 {
+  color: #fff;
+  font-size: 16px;
+  margin-bottom: 6px;
+}
+
+.uec-team-card h4 {
+  font-family: "Poppins", system-ui, sans-serif;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 4px 0 6px;
+  line-height: 1.25;
+}
+
+.uec-team-role {
+  display: inline-block;
+  font-family: "Poppins", system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #ff4545;
+  margin-bottom: 2px;
+}
+
+.uec-social-card p,
+.uec-team-card p {
+  color: #9aa0ad;
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.uec-team-link-wrap {
+  margin-top: auto;
+  padding-top: 14px;
 }
 
 .uec-team-link {
   display: inline-flex;
   align-items: center;
-  margin-top: 14px;
-  padding: 5px 12px;
-  border-radius: 999px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #fff;
-  font-size: 11.5px;
+  color: #f3f4f6;
+  font-family: "Poppins", system-ui, sans-serif;
+  font-size: 12px;
   font-weight: 600;
   text-decoration: none;
   transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
@@ -4208,37 +4302,16 @@ body.uec-discord-page header.main_menu {
 
 .uec-team-link:hover {
   border-color: #ff0000;
-  background-color: rgba(255, 0, 0, 0.16);
+  background-color: rgba(255, 0, 0, 0.18);
   color: #fff;
   text-decoration: none;
-}
-
-.uec-social-card h4,
-.uec-team-card h4 {
-  color: #fff;
-  font-size: 16px;
-  margin-bottom: 6px;
-}
-
-.uec-team-role {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #ff4d4d;
-  margin-bottom: 10px;
-}
-
-.uec-social-card p,
-.uec-team-card p {
-  color: #9aa0ad;
-  font-size: 13px;
-  margin: 0;
 }
 
 .uec-social-card:hover,
 .uec-team-card:hover {
   border-color: #ff0000;
-  transform: translateY(-3px);
+  transform: translateY(-4px);
+  box-shadow: 0 18px 40px rgba(255, 0, 0, 0.12), 0 14px 32px rgba(0, 0, 0, 0.5);
 }
 
 .uec-nav-auth-wrap {

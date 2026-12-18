@@ -660,8 +660,10 @@
                     <div class="col-lg-5 mb-4">
                         <form id="uecTeamForm" class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
-                                <h4>Add Core Member</h4>
+                                <h4 id="tmFormTitle">Add Core Member</h4>
+                                <button type="button" id="tmCancelEditBtn" class="uec-admin-btn" hidden>Cancel</button>
                             </div>
+                            <input type="hidden" id="tmEditId" value="">
                             <div class="mb-3">
                                 <label class="uec-admin-label">Name / IGN</label>
                                 <input type="text" id="tmName" class="uec-admin-input" placeholder="Player IGN or Name" required>
@@ -694,7 +696,7 @@
                                 <label class="uec-admin-label">Short Bio</label>
                                 <textarea id="tmBio" rows="2" class="uec-admin-input" placeholder="Role details or division"></textarea>
                             </div>
-                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add to Core Team</button>
+                            <button type="submit" id="tmSubmitBtn" class="uec-admin-btn uec-admin-btn-primary w-100">Add to Core Team</button>
                         </form>
                     </div>
 
@@ -998,6 +1000,29 @@
                         <button type="button" id="uecRoomReleaseNowBtn" class="uec-admin-btn uec-admin-btn-primary">Save &amp; Release Now</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete / Remove Warning Confirmation Modal -->
+    <div id="uecConfirmModalBackdrop" class="uec-reg-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uecConfirmTitle">
+        <div class="uec-reg-modal is-compact" style="max-width: 420px;">
+            <div class="uec-reg-modal-head">
+                <div class="d-flex align-items-center" style="gap: 12px;">
+                    <div class="uec-confirm-warn-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                    <div>
+                        <div class="uec-reg-modal-kicker" style="color: var(--adm-danger);">CONFIRM ACTION</div>
+                        <h3 id="uecConfirmTitle">Delete Item?</h3>
+                    </div>
+                </div>
+                <button type="button" class="uec-reg-modal-close" id="uecConfirmCloseBtn" aria-label="Close confirmation">&times;</button>
+            </div>
+            <div class="uec-reg-modal-body">
+                <p id="uecConfirmMessage" class="uec-confirm-msg">Are you sure you want to remove this item? This action cannot be undone.</p>
+                <div class="uec-reg-actions">
+                    <button type="button" id="uecConfirmCancelBtn" class="uec-admin-btn">Cancel</button>
+                    <button type="button" id="uecConfirmOkBtn" class="uec-admin-btn uec-admin-btn-primary">Delete</button>
+                </div>
             </div>
         </div>
     </div>

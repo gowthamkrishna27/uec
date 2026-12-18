@@ -1733,10 +1733,7 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         invalidate_site_data_cache()
         return {"deleted": True}
 
-    @app.post("/api/admin/team", status_code=status.HTTP_201_CREATED)
-    async def admin_create_team(body: TeamMemberCreateRequest, request: Request) -> dict:
-        store = get_store()
-        require_admin(request, cfg)
+    def _clean_team_member_payload(body: TeamMemberCreateRequest) -> Dict[str, str]:
         name = body.name.strip()
         role = body.role.strip()
         if not name or not role:
@@ -1745,15 +1742,33 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         link_raw = body.linkUrl.strip()[:400]
         photo_clean = photo_raw if re.match(r"^(https?://|img/)", photo_raw, re.IGNORECASE) else ""
         link_clean = link_raw if re.match(r"^https?://", link_raw, re.IGNORECASE) else ""
-        member = store.create_team_member(
-            name=name[:40],
-            role=role[:40],
-            division=body.division.strip()[:30],
-            bio=body.bio.strip()[:160],
-            icon=body.icon.strip()[:40] or "fas fa-gamepad",
-            photo_url=photo_clean,
-            link_url=link_clean,
-        )
+        return {
+            "name": name[:40],
+            "role": role[:40],
+            "division": body.division.strip()[:30],
+            "bio": body.bio.strip()[:160],
+            "icon": body.icon.strip()[:40] or "fas fa-gamepad",
+            "photo_url": photo_clean,
+            "link_url": link_clean,
+        }
+
+    @app.post("/api/admin/team", status_code=status.HTTP_201_CREATED)
+    async def admin_create_team(body: TeamMemberCreateRequest, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        cleaned = _clean_team_member_payload(body)
+        member = store.create_team_member(**cleaned)
+        invalidate_site_data_cache()
+        return {"member": member}
+
+    @app.patch("/api/admin/team/{member_id}")
+    async def admin_update_team(member_id: str, body: TeamMemberCreateRequest, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        cleaned = _clean_team_member_payload(body)
+        member = store.update_team_member(member_id=member_id, **cleaned)
+        if not member:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team member not found.")
         invalidate_site_data_cache()
         return {"member": member}
 

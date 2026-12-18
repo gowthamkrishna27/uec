@@ -791,6 +791,38 @@ class FirestoreStore:
         _, doc_ref = self.client.collection("team_members").add(payload)
         return {"id": doc_ref.id, **payload}
 
+    def update_team_member(
+        self,
+        member_id: str,
+        name: str,
+        role: str,
+        division: str = "",
+        bio: str = "",
+        icon: str = "fas fa-gamepad",
+        photo_url: str = "",
+        link_url: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        ref = self.client.collection("team_members").document(member_id)
+        snap = ref.get()
+        if not snap.exists:
+            return None
+        existing = snap.to_dict() or {}
+        updates = {
+            "name": name,
+            "role": role,
+            "division": division,
+            "bio": bio,
+            "icon": icon,
+            "photoUrl": photo_url,
+            "linkUrl": link_url,
+        }
+        ref.update(updates)
+        return {
+            "id": member_id,
+            **updates,
+            "createdAt": existing.get("createdAt", 0),
+        }
+
     def delete_team_member(self, member_id: str) -> bool:
         ref = self.client.collection("team_members").document(member_id)
         if not ref.get().exists:

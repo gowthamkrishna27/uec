@@ -1126,6 +1126,47 @@ class SQLiteStore:
             "createdAt": now,
         }
 
+    def update_team_member(
+        self,
+        member_id: str,
+        name: str,
+        role: str,
+        division: str = "",
+        bio: str = "",
+        icon: str = "fas fa-gamepad",
+        photo_url: str = "",
+        link_url: str = "",
+    ) -> Optional[Dict[str, Any]]:
+        if not member_id.isdigit():
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, created_at FROM team_members WHERE id = ?",
+                (int(member_id),),
+            ).fetchone()
+            if not row:
+                return None
+            conn.execute(
+                """
+                UPDATE team_members
+                SET name = ?, role = ?, division = ?, bio = ?, icon = ?, photo_url = ?, link_url = ?
+                WHERE id = ?
+                """,
+                (name, role, division, bio, icon, photo_url, link_url, int(member_id)),
+            )
+            conn.commit()
+        return {
+            "id": str(row["id"]),
+            "name": name,
+            "role": role,
+            "division": division,
+            "bio": bio,
+            "icon": icon,
+            "photoUrl": photo_url,
+            "linkUrl": link_url,
+            "createdAt": row["created_at"],
+        }
+
     def delete_team_member(self, member_id: str) -> bool:
         if not member_id.isdigit():
             return False

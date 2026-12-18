@@ -90,11 +90,43 @@ $(document).ready(function () {
 
         var cachedOverview = null;
         var memberFilter = 'all';
-        var clearConfirmArmed = false;
-        var clearConfirmTimer = null;
+        var pendingConfirmAction = null;
         var toastTimer = null;
         var socket = null;
         var reconnectTimer = null;
+
+        function closeConfirmModal() {
+            $('#uecConfirmModalBackdrop').removeClass('is-open');
+            pendingConfirmAction = null;
+        }
+
+        function confirmDelete(opts) {
+            var cfg = opts || {};
+            pendingConfirmAction = typeof cfg.onConfirm === 'function' ? cfg.onConfirm : null;
+            $('#uecConfirmTitle').text(cfg.title || 'Delete Item?');
+            $('#uecConfirmMessage').text(cfg.message || 'Are you sure you want to remove this item? This action cannot be undone.');
+            $('#uecConfirmOkBtn').text(cfg.confirmText || 'Delete');
+            $('#uecConfirmModalBackdrop').addClass('is-open');
+        }
+
+        $('#uecConfirmCancelBtn, #uecConfirmCloseBtn').on('click', closeConfirmModal);
+        $('#uecConfirmModalBackdrop').on('click', function (e) {
+            if (e.target === this) {
+                closeConfirmModal();
+            }
+        });
+        $(document).on('keydown', function (e) {
+            if (e.key === 'Escape' && $('#uecConfirmModalBackdrop').hasClass('is-open')) {
+                closeConfirmModal();
+            }
+        });
+        $('#uecConfirmOkBtn').on('click', function () {
+            var fn = pendingConfirmAction;
+            closeConfirmModal();
+            if (typeof fn === 'function') {
+                fn();
+            }
+        });
 
         function notify(msg) {
             var $toast = $('#uecAuthToast');
@@ -256,7 +288,14 @@ $(document).ready(function () {
                     .val(item.url || '').on('input', function () { item.url = $(this).val(); });
                 var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
                     .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
-                    .on('click', function () { socialLinksState.splice(idx, 1); renderSocialLinksEditor(); });
+                    .on('click', function () {
+                        confirmDelete({
+                            title: 'Remove Social Link?',
+                            message: 'Remove "' + (item.label || item.platform || 'this link') + '" from Social Links?',
+                            confirmText: 'Remove',
+                            onConfirm: function () { socialLinksState.splice(idx, 1); renderSocialLinksEditor(); }
+                        });
+                    });
                 $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
                     item.enabled = v;
                     renderSocialLinksEditor();
@@ -281,7 +320,14 @@ $(document).ready(function () {
                     .val(item.url || '').on('input', function () { item.url = $(this).val(); });
                 var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
                     .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
-                    .on('click', function () { videoHighlightsState.splice(idx, 1); renderVideosEditor(); });
+                    .on('click', function () {
+                        confirmDelete({
+                            title: 'Remove Video?',
+                            message: 'Remove "' + (item.title || 'this video') + '" from Replays & Shorts?',
+                            confirmText: 'Remove',
+                            onConfirm: function () { videoHighlightsState.splice(idx, 1); renderVideosEditor(); }
+                        });
+                    });
                 $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
                     item.enabled = v;
                     renderVideosEditor();
@@ -306,7 +352,14 @@ $(document).ready(function () {
                     .val(item.url || '').on('input', function () { item.url = $(this).val(); });
                 var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
                     .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
-                    .on('click', function () { broadcastStreamsState.splice(idx, 1); renderBroadcastStreamsEditor(); });
+                    .on('click', function () {
+                        confirmDelete({
+                            title: 'Remove Stream Link?',
+                            message: 'Remove "' + (item.label || 'this stream') + '" from Live Broadcast?',
+                            confirmText: 'Remove',
+                            onConfirm: function () { broadcastStreamsState.splice(idx, 1); renderBroadcastStreamsEditor(); }
+                        });
+                    });
                 $row.append(makeSmallSwitch(item.enabled !== false, function (v) {
                     item.enabled = v;
                     renderBroadcastStreamsEditor();
@@ -337,7 +390,14 @@ $(document).ready(function () {
                     .val(item.status || 'Upcoming').on('change', function () { item.status = $(this).val(); });
                 var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
                     .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
-                    .on('click', function () { broadcastScheduleState.splice(idx, 1); renderBroadcastScheduleEditor(); });
+                    .on('click', function () {
+                        confirmDelete({
+                            title: 'Remove Match?',
+                            message: 'Remove "' + (item.matchLabel || 'this scheduled match') + '" from the broadcast schedule?',
+                            confirmText: 'Remove',
+                            onConfirm: function () { broadcastScheduleState.splice(idx, 1); renderBroadcastScheduleEditor(); }
+                        });
+                    });
                 $row.append($match, $time, $casters, $st, $del);
                 $wrap.append($row);
             });
@@ -365,7 +425,14 @@ $(document).ready(function () {
                     .val(item.vodUrl || '').on('input', function () { item.vodUrl = $(this).val(); });
                 var $del = $('<button>').attr({ type: 'button', title: 'Remove' })
                     .addClass('uec-admin-btn uec-admin-btn-danger').css({ padding: '3px 8px', fontSize: '11px' }).html('&times;')
-                    .on('click', function () { broadcastArchivesState.splice(idx, 1); renderBroadcastArchivesEditor(); });
+                    .on('click', function () {
+                        confirmDelete({
+                            title: 'Remove Archive Entry?',
+                            message: 'Remove "' + (item.title || item.winnerTeam || 'this archive') + '" from Past Champions & VOD Archive?',
+                            confirmText: 'Remove',
+                            onConfirm: function () { broadcastArchivesState.splice(idx, 1); renderBroadcastArchivesEditor(); }
+                        });
+                    });
                 $row.append($title, $win, $pts, $vod, $del);
                 $wrap.append($row);
             });
@@ -388,11 +455,18 @@ $(document).ready(function () {
                 var $del = $('<button>').attr('type', 'button').addClass('uec-admin-btn uec-admin-btn-danger')
                     .css({ padding: '4px 9px', fontSize: '11px' }).text('Remove')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/newsletter/' + encodeURIComponent(sub.id), { method: 'DELETE' })
-                            .then(function () {
-                                notify('Subscriber removed.');
-                                loadOverview();
-                            });
+                        confirmDelete({
+                            title: 'Remove Subscriber?',
+                            message: 'Remove "' + (sub.email || 'this email') + '" from newsletter subscribers?',
+                            confirmText: 'Remove',
+                            onConfirm: function () {
+                                window.UECAuth.apiFetch('/api/admin/newsletter/' + encodeURIComponent(sub.id), { method: 'DELETE' })
+                                    .then(function () {
+                                        notify('Subscriber removed.');
+                                        loadOverview();
+                                    });
+                            }
+                        });
                     });
                 $item.append($info, $del);
                 $wrap.append($item);
@@ -728,11 +802,18 @@ $(document).ready(function () {
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Delete')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(t.id), { method: 'DELETE' })
-                            .then(function () {
-                                notify('Tournament removed.');
-                                loadOverview();
-                            });
+                        confirmDelete({
+                            title: 'Delete Tournament?',
+                            message: 'Delete "' + (t.title || 'this tournament') + '" and all its registrations? This cannot be undone.',
+                            confirmText: 'Delete Tournament',
+                            onConfirm: function () {
+                                window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(t.id), { method: 'DELETE' })
+                                    .then(function () {
+                                        notify('Tournament removed.');
+                                        loadOverview();
+                                    });
+                            }
+                        });
                     });
 
                 $actions.append($roomBtn, $sheetBtn);
@@ -829,12 +910,20 @@ $(document).ready(function () {
             });
         }
 
-        function deleteRegistrationInline(regId) {
-            window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(regId), { method: 'DELETE' })
-                .then(function () {
-                    notify('Registration deleted.');
-                    loadOverview();
-                });
+        function deleteRegistrationInline(reg) {
+            var label = (reg && (reg.teamName || reg.captainIgn)) || 'this squad';
+            confirmDelete({
+                title: 'Delete Registration?',
+                message: 'Permanently delete registration for "' + label + '"?',
+                confirmText: 'Delete Registration',
+                onConfirm: function () {
+                    window.UECAuth.apiFetch('/api/admin/registrations/' + encodeURIComponent(reg.id), { method: 'DELETE' })
+                        .then(function () {
+                            notify('Registration deleted.');
+                            loadOverview();
+                        });
+                }
+            });
         }
 
         function sendSingleApprovalMail(reg, $btn) {
@@ -920,7 +1009,7 @@ $(document).ready(function () {
                     .addClass('uec-sheet-inline-del')
                     .html('<i class="fas fa-trash-alt"></i>')
                     .on('click', function () {
-                        deleteRegistrationInline(reg.id);
+                        deleteRegistrationInline(reg);
                     });
 
                 var $tr = $('<tr>').append(
@@ -1003,7 +1092,7 @@ $(document).ready(function () {
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Delete')
                     .on('click', function () {
-                        deleteRegistrationInline(reg.id);
+                        deleteRegistrationInline(reg);
                     });
 
                 $actions.append($select, $cardMail, $del);
@@ -1036,16 +1125,47 @@ $(document).ready(function () {
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Delete')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/blog/' + encodeURIComponent(p.id), { method: 'DELETE' })
-                            .then(function () {
-                                notify('Blog post deleted.');
-                                loadOverview();
-                            });
+                        confirmDelete({
+                            title: 'Delete Blog Post?',
+                            message: 'Permanently delete "' + (p.title || 'this post') + '"?',
+                            confirmText: 'Delete Post',
+                            onConfirm: function () {
+                                window.UECAuth.apiFetch('/api/admin/blog/' + encodeURIComponent(p.id), { method: 'DELETE' })
+                                    .then(function () {
+                                        notify('Blog post deleted.');
+                                        loadOverview();
+                                    });
+                            }
+                        });
                     });
                 $row.append($left, $del);
                 $list.append($row);
             });
         }
+
+        function resetTeamForm() {
+            $('#tmEditId').val('');
+            $('#uecTeamForm')[0].reset();
+            $('#tmFormTitle').text('Add Core Member');
+            $('#tmSubmitBtn').text('Add to Core Team');
+            $('#tmCancelEditBtn').attr('hidden', 'hidden');
+        }
+
+        function startEditTeamMember(m) {
+            $('#tmEditId').val(String(m.id || ''));
+            $('#tmName').val(m.name || '');
+            $('#tmRole').val(m.role || '');
+            $('#tmIcon').val(m.icon || 'fas fa-gamepad');
+            $('#tmPhotoUrl').val(m.photoUrl || '');
+            $('#tmLinkUrl').val(m.linkUrl || '');
+            $('#tmBio').val(m.bio || '');
+            $('#tmFormTitle').text('Edit Core Member');
+            $('#tmSubmitBtn').text('Save Changes');
+            $('#tmCancelEditBtn').removeAttr('hidden');
+            $('#tmName').trigger('focus');
+        }
+
+        $('#tmCancelEditBtn').on('click', resetTeamForm);
 
         function renderTeam(members) {
             var $list = $('#uecAdminTeamList').empty();
@@ -1086,18 +1206,35 @@ $(document).ready(function () {
                             .text('Link')
                     );
                 }
+                var $editBtn = $('<button>')
+                    .attr('type', 'button')
+                    .addClass('uec-admin-btn')
+                    .text('Edit')
+                    .on('click', function () {
+                        startEditTeamMember(m);
+                    });
                 var $del = $('<button>')
                     .attr('type', 'button')
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Remove')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/team/' + encodeURIComponent(m.id), { method: 'DELETE' })
-                            .then(function () {
-                                notify('Core member removed.');
-                                loadOverview();
-                            });
+                        confirmDelete({
+                            title: 'Remove Core Member?',
+                            message: 'Remove "' + (m.name || 'this member') + '" from Core Team?',
+                            confirmText: 'Remove',
+                            onConfirm: function () {
+                                window.UECAuth.apiFetch('/api/admin/team/' + encodeURIComponent(m.id), { method: 'DELETE' })
+                                    .then(function () {
+                                        if ($('#tmEditId').val() === String(m.id)) {
+                                            resetTeamForm();
+                                        }
+                                        notify('Core member removed.');
+                                        loadOverview();
+                                    });
+                            }
+                        });
                     });
-                $actions.append($del);
+                $actions.append($editBtn, $del);
                 $row.append($left, $actions);
                 $list.append($row);
             });
@@ -1192,11 +1329,18 @@ $(document).ready(function () {
                     .addClass('uec-admin-btn uec-admin-btn-danger')
                     .text('Delete')
                     .on('click', function () {
-                        window.UECAuth.apiFetch('/api/admin/messages/' + encodeURIComponent(msg.id), {
-                            method: 'DELETE'
-                        }).then(function () {
-                            notify('Message deleted.');
-                            loadOverview();
+                        confirmDelete({
+                            title: 'Delete Chat Message?',
+                            message: 'Delete message from "' + (msg.name || 'UEC Member') + '"?',
+                            confirmText: 'Delete Message',
+                            onConfirm: function () {
+                                window.UECAuth.apiFetch('/api/admin/messages/' + encodeURIComponent(msg.id), {
+                                    method: 'DELETE'
+                                }).then(function () {
+                                    notify('Message deleted.');
+                                    loadOverview();
+                                });
+                            }
                         });
                     });
                 $row.append($info, $del);
@@ -1819,6 +1963,7 @@ $(document).ready(function () {
 
         $('#uecTeamForm').on('submit', function (e) {
             e.preventDefault();
+            var editId = $.trim($('#tmEditId').val());
             var payload = {
                 name: $.trim($('#tmName').val()),
                 role: $.trim($('#tmRole').val()),
@@ -1827,41 +1972,36 @@ $(document).ready(function () {
                 linkUrl: $.trim($('#tmLinkUrl').val()),
                 bio: $.trim($('#tmBio').val())
             };
-            window.UECAuth.apiFetch('/api/admin/team', {
-                method: 'POST',
+            var url = editId ? ('/api/admin/team/' + encodeURIComponent(editId)) : '/api/admin/team';
+            var method = editId ? 'PATCH' : 'POST';
+            window.UECAuth.apiFetch(url, {
+                method: method,
                 body: JSON.stringify(payload)
             }).then(function (r) {
                 if (!r.ok) {
                     throw new Error('Failed');
                 }
-                $('#uecTeamForm')[0].reset();
-                notify('Core team member added.');
+                resetTeamForm();
+                notify(editId ? 'Core team member updated.' : 'Core team member added.');
                 loadOverview();
             }).catch(function () {
-                notify('Could not add core team member.');
+                notify(editId ? 'Could not update core team member.' : 'Could not add core team member.');
             });
         });
 
         $('#uecAdminClearChat').on('click', function () {
-            var $btn = $(this);
-            if (!clearConfirmArmed) {
-                clearConfirmArmed = true;
-                $btn.text('Confirm Clear?');
-                clearTimeout(clearConfirmTimer);
-                clearConfirmTimer = setTimeout(function () {
-                    clearConfirmArmed = false;
-                    $btn.text('Clear All');
-                }, 3500);
-                return;
-            }
-            clearConfirmArmed = false;
-            clearTimeout(clearConfirmTimer);
-            $btn.text('Clear All');
-            window.UECAuth.apiFetch('/api/admin/messages', { method: 'DELETE' })
-                .then(function () {
-                    notify('All chat messages cleared.');
-                    loadOverview();
-                });
+            confirmDelete({
+                title: 'Clear All Chat Messages?',
+                message: 'Permanently delete ALL messages in #global-chat? This cannot be undone.',
+                confirmText: 'Clear All',
+                onConfirm: function () {
+                    window.UECAuth.apiFetch('/api/admin/messages', { method: 'DELETE' })
+                        .then(function () {
+                            notify('All chat messages cleared.');
+                            loadOverview();
+                        });
+                }
+            });
         });
 
         // --- OBS Stream Overlay Controller ---
@@ -2024,8 +2164,15 @@ $(document).ready(function () {
                     $nameInp,
                     $sceneSel,
                     createLinkActionButtons(url, linkItem.label || 'Custom Link', function () {
-                        overlayCustomLinks.splice(idx, 1);
-                        saveOverlayToObs();
+                        confirmDelete({
+                            title: 'Remove Custom Overlay Link?',
+                            message: 'Remove custom OBS link "' + (linkItem.label || 'Custom Link') + '"?',
+                            confirmText: 'Remove',
+                            onConfirm: function () {
+                                overlayCustomLinks.splice(idx, 1);
+                                saveOverlayToObs();
+                            }
+                        });
                     })
                 );
                 $wrap.append($row);
@@ -2142,8 +2289,15 @@ $(document).ready(function () {
                     .css({ padding: '4px 9px' })
                     .html('&times;')
                     .on('click', function () {
-                        currentOverlayRows.splice(idx, 1);
-                        renderOverlayRowsEditor();
+                        confirmDelete({
+                            title: 'Remove Squad from Leaderboard?',
+                            message: 'Remove "' + (row.teamName || 'this squad') + '" from the overlay standings?',
+                            confirmText: 'Remove',
+                            onConfirm: function () {
+                                currentOverlayRows.splice(idx, 1);
+                                renderOverlayRowsEditor();
+                            }
+                        });
                     });
 
                 $row.append(

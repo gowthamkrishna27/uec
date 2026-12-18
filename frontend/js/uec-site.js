@@ -1766,32 +1766,42 @@
     function buildTeamCardCol(m) {
         var $col = $('<div>').addClass('col-sm-6 col-lg-3 mb-4');
         var $card = $('<div>').addClass('uec-team-card');
-        var $avatar = $('<div>').addClass('uec-team-avatar');
         var photoSrc = $.trim(m.photoUrl || '');
-        if (/^(https?:\/\/|img\/)/i.test(photoSrc)) {
+        var hasPhoto = /^(https?:\/\/|img\/)/i.test(photoSrc);
+        var $media = $('<div>').addClass('uec-team-media' + (hasPhoto ? '' : ' is-icon'));
+        if (hasPhoto) {
             var $img = $('<img>').attr({ src: photoSrc, alt: m.name || 'Core Team', loading: 'lazy' });
             $img.on('error', function () {
-                $avatar.empty().append($('<i>').addClass(m.icon || 'fas fa-gamepad'));
+                $media.addClass('is-icon').empty().append(
+                    $('<div>').addClass('uec-team-avatar').append($('<i>').addClass(m.icon || 'fas fa-gamepad'))
+                );
             });
-            $avatar.append($img);
+            $media.append($img);
         } else {
-            $avatar.append($('<i>').addClass(m.icon || 'fas fa-gamepad'));
-        }
-        $card.append(
-            $avatar,
-            $('<h4>').text(m.name || ''),
-            $('<span>').addClass('uec-team-role').text(m.role || ''),
-            $('<p>').text(m.bio || '')
-        );
-        var linkHref = safeUrl(m.linkUrl || '');
-        if (linkHref !== '#') {
-            $card.append(
-                $('<a>')
-                    .addClass('uec-team-link')
-                    .attr({ href: linkHref, target: '_blank', rel: 'noopener noreferrer' })
-                    .html('View Profile <i class="fas fa-arrow-right ml-1"></i>')
+            $media.append(
+                $('<div>').addClass('uec-team-avatar').append($('<i>').addClass(m.icon || 'fas fa-gamepad'))
             );
         }
+        var $body = $('<div>').addClass('uec-team-body');
+        $body.append(
+            $('<span>').addClass('uec-team-role').text(m.role || ''),
+            $('<h4>').text(m.name || '')
+        );
+        if ($.trim(m.bio || '')) {
+            $body.append($('<p>').text(m.bio));
+        }
+        var linkHref = safeUrl(m.linkUrl || '');
+        if (linkHref !== '#') {
+            $body.append(
+                $('<div>').addClass('uec-team-link-wrap').append(
+                    $('<a>')
+                        .addClass('uec-team-link')
+                        .attr({ href: linkHref, target: '_blank', rel: 'noopener noreferrer' })
+                        .html('View Profile <i class="fas fa-arrow-right ml-1"></i>')
+                )
+            );
+        }
+        $card.append($media, $body);
         $col.append($card);
         return $col;
     }
