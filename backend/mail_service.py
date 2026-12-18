@@ -73,14 +73,14 @@ def _render_uec_email_html(
 ) -> str:
     def _row(label: str, value: str, highlight: bool = False) -> str:
         val_style = (
-            "color:#dc2626;font-size:15px;font-weight:700;letter-spacing:0.3px;"
+            "color:#e50914;font-size:15px;font-weight:700;letter-spacing:0.4px;"
             if highlight
-            else "color:#0f172a;font-size:13.5px;font-weight:600;"
+            else "color:#0a0a0a;font-size:13.5px;font-weight:600;"
         )
         return (
             "<tr>"
-            f'<td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;color:#64748b;font-size:13px;width:36%;">{html.escape(label)}</td>'
-            f'<td style="padding:10px 14px;border-bottom:1px solid #f1f5f9;{val_style}">{html.escape(value)}</td>'
+            f'<td style="padding:9px 0;border-bottom:1px solid #eeeeee;color:#737373;font-size:12.5px;width:36%;">{html.escape(label)}</td>'
+            f'<td style="padding:9px 0;border-bottom:1px solid #eeeeee;text-align:right;{val_style}">{html.escape(value)}</td>'
             "</tr>"
         )
 
@@ -89,42 +89,42 @@ def _render_uec_email_html(
     )
     return f"""<!doctype html>
 <html>
-<body style="margin:0;padding:32px 16px;background-color:#f8fafc;color:#0f172a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,Arial,sans-serif;">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:540px;margin:0 auto;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+<body style="margin:0;padding:32px 16px;background-color:#f5f5f5;color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,Arial,sans-serif;">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:500px;margin:0 auto;background-color:#ffffff;border:1px solid #e5e5e5;border-top:3px solid #e50914;border-radius:8px;overflow:hidden;">
     <tr>
-      <td style="padding:20px 26px;border-bottom:1px solid #f1f5f9;">
+      <td style="padding:20px 26px 16px;border-bottom:1px solid #eeeeee;">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
           <tr>
-            <td style="width:44px;vertical-align:middle;">
-              <img src="{UEC_LOGO_URL}" alt="UEC" width="36" height="36" style="display:block;border:0;width:36px;height:36px;object-fit:contain;">
+            <td style="width:36px;vertical-align:middle;">
+              <img src="{UEC_LOGO_URL}" alt="UEC" width="32" height="32" style="display:block;border:0;width:32px;height:32px;object-fit:contain;">
             </td>
             <td style="vertical-align:middle;padding-left:10px;">
-              <div style="font-size:13px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">UNITE ESPORTS COMMUNITY</div>
-              <div style="font-size:11px;font-weight:600;color:#dc2626;letter-spacing:0.06em;text-transform:uppercase;margin-top:2px;">{html.escape(kicker)}</div>
+              <div style="font-size:12px;font-weight:700;color:#0a0a0a;letter-spacing:0.04em;">UNITE ESPORTS COMMUNITY</div>
+              <div style="font-size:10.5px;font-weight:700;color:#e50914;letter-spacing:0.08em;text-transform:uppercase;margin-top:2px;">{html.escape(kicker)}</div>
             </td>
           </tr>
         </table>
       </td>
     </tr>
     <tr>
-      <td style="padding:24px 26px 26px;">
-        <h2 style="margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:-0.02em;color:#0f172a;">{html.escape(heading)}</h2>
-        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#475569;">
+      <td style="padding:22px 26px 26px;">
+        <h2 style="margin:0 0 8px;font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#0a0a0a;">{html.escape(heading)}</h2>
+        <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#525252;">
           {intro_html}
         </p>
-        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background-color:#fcfcfd;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
           {rows_html}
         </table>
         <div style="margin-top:22px;">
-          <a href="{html.escape(cta_url)}" style="display:inline-block;padding:11px 20px;background-color:#dc2626;color:#ffffff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:600;">
+          <a href="{html.escape(cta_url)}" style="display:inline-block;padding:10px 18px;background-color:#0a0a0a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:12.5px;font-weight:600;letter-spacing:0.02em;">
             {html.escape(cta_label)}
           </a>
         </div>
       </td>
     </tr>
     <tr>
-      <td style="padding:14px 26px;background-color:#f8fafc;border-top:1px solid #f1f5f9;font-size:11.5px;color:#64748b;text-align:center;">
-        Unite Esports Community (UEC) &middot; PLAY. COMPETE. UNITE.
+      <td style="padding:12px 26px;background-color:#fafafa;border-top:1px solid #eeeeee;font-size:11px;color:#737373;text-align:center;">
+        UEC &middot; PLAY. COMPETE. UNITE.
       </td>
     </tr>
   </table>
