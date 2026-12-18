@@ -4182,6 +4182,35 @@ body.uec-discord-page header.main_menu {
   align-items: center;
   justify-content: center;
   margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.uec-team-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.uec-team-link {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 14px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.uec-team-link:hover {
+  border-color: #ff0000;
+  background-color: rgba(255, 0, 0, 0.16);
+  color: #fff;
+  text-decoration: none;
 }
 
 .uec-social-card h4,

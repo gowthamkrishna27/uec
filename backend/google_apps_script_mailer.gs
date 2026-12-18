@@ -28,8 +28,7 @@ function doPost(e) {
 
     var to = String(data.to || "").trim();
     var subject = String(data.subject || "UEC Tournament Notification").trim();
-    var textBody = String(data.textBody || "");
-    var htmlBody = String(data.htmlBody || "");
+    var textBody = String(data.textBody || "UEC Notification");
     var senderName = String(data.senderName || "Unite Esports Community (UEC)");
 
     if (!to) {
@@ -38,12 +37,7 @@ function doPost(e) {
         .setMimeType(ContentService.MimeType.JSON);
     }
 
-    var opts = { name: senderName };
-    if (htmlBody) {
-      opts.htmlBody = htmlBody;
-    }
-
-    MailApp.sendEmail(to, subject, textBody || "Your squad has been approved.", opts);
+    MailApp.sendEmail(to, subject, textBody, { name: senderName });
 
     return ContentService
       .createTextOutput(JSON.stringify({ ok: true, to: to }))

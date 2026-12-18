@@ -163,9 +163,17 @@ async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatc
         assert b_res.status_code == 201
         tm_res = await admin_client.post(
             "/api/admin/team",
-            json={"name": "CaptainX", "role": "IGL", "bio": "Leads BGMI squad"},
+            json={
+                "name": "CaptainX",
+                "role": "IGL",
+                "bio": "Leads BGMI squad",
+                "photoUrl": "https://cdn.example.com/capx.png",
+                "linkUrl": "https://instagram.com/captainx",
+            },
         )
         assert tm_res.status_code == 201
+        assert tm_res.json()["member"]["photoUrl"] == "https://cdn.example.com/capx.png"
+        assert tm_res.json()["member"]["linkUrl"] == "https://instagram.com/captainx"
 
         assert (await admin_client.delete(f"/api/admin/messages/{msg_id}")).status_code == 200
         assert (await admin_client.post("/api/admin/members/uid_member_1/ban", json={"banned": True})).status_code == 200
@@ -174,6 +182,14 @@ async def test_firebase_auth_cms_and_admin_moderation(tmp_path: Path, monkeypatc
         assert len(site_after["tournaments"]) == 1
         assert len(site_after["blog"]) == 1
         assert len(site_after["team"]) == 5
+        assert site_after["team"][-1]["linkUrl"] == "https://instagram.com/captainx"
+
+        # Deleting all team members keeps DB empty even after re-init (no resurrection of defaults)
+        for m in site_after["team"]:
+            assert (await admin_client.delete(f"/api/admin/team/{m['id']}")).status_code == 200
+        re_store = SQLiteStore(cfg.db_path)
+        re_store.init()
+        assert re_store.list_team_members() == []
 
     with sqlite3.connect(str(cfg.db_path)) as conn:
         row = conn.execute("SELECT is_banned FROM members WHERE uid = ?", ("uid_member_1",)).fetchone()
@@ -1199,11 +1215,13 @@ async def test_approval_mail_script_and_admin_hook(tmp_path: Path, monkeypatch: 
     msg = build_approval_email(reg_approved, tournament=t, from_addr=cfg.smtp_from)
     assert msg["To"] == "alpha@uec.gg"
     assert "Alpha <Squad>" in msg["Subject"]
-    html_part = msg.get_body(preferencelist=("html",)).get_content()
-    assert "Alpha &lt;Squad&gt;" in html_part
-    assert "https://uec.pages.dev/img/UEC-logo.png" in html_part
-    assert reg_approved["inGameId"] in html_part
-    assert reg_approved["captainIgn"] in html_part
+    assert msg.get_content_type() == "text/plain"
+    assert msg.get_body(preferencelist=("html",)) is None
+    text_part = msg.get_content()
+    assert "SQUAD SLOT APPROVED" in text_part
+    assert "Alpha <Squad>" in text_part
+    assert reg_approved["inGameId"] in text_part
+    assert reg_approved["captainIgn"] in text_part
 
     state_file = tmp_path / "sent_log.json"
     dry_summary = process_approved_mails(store, cfg, dry_run=True, state_file=state_file)
@@ -1351,7 +1369,8 @@ def test_mail_webhook_delivery_prefers_apps_script(tmp_path: Path, monkeypatch: 
     assert posted[0]["url"] == cfg.mail_webhook_url
     assert posted[0]["json"]["to"] == "team@uec.gg"
     assert posted[0]["json"]["secret"] == "uec-mail-sec"
-    assert "Webhook Squad" in posted[0]["json"]["htmlBody"]
+    assert "htmlBody" not in posted[0]["json"]
+    assert "Webhook Squad" in posted[0]["json"]["textBody"]
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,3 @@
-import html
 import json
 import logging
 import re
@@ -60,83 +59,40 @@ def mark_sent_in_log(
     return log_data
 
 
-UEC_LOGO_URL = "https://uec.pages.dev/img/UEC-logo.png"
-
-
-def _render_uec_email_html(
-    kicker: str,
-    heading: str,
-    intro_html: str,
-    rows: list,
-    cta_label: str = "View E-Ticket & Room Details",
-    cta_url: str = "https://uec.pages.dev/tournaments.html",
+def _format_structured_text_email(
+    header: str,
+    intro: str,
+    fields: list,
+    footer_note: str,
 ) -> str:
-    def _row(label: str, value: str, highlight: bool = False) -> str:
-        val_style = (
-            "color:#e50914;font-size:15px;font-weight:700;letter-spacing:0.4px;"
-            if highlight
-            else "color:#0a0a0a;font-size:13.5px;font-weight:600;"
-        )
-        return (
-            "<tr>"
-            f'<td style="padding:9px 0;border-bottom:1px solid #eeeeee;color:#737373;font-size:12.5px;width:36%;">{html.escape(label)}</td>'
-            f'<td style="padding:9px 0;border-bottom:1px solid #eeeeee;text-align:right;{val_style}">{html.escape(value)}</td>'
-            "</tr>"
-        )
-
-    rows_html = "".join(
-        _row(item[0], item[1], item[2] if len(item) > 2 else False) for item in rows
+    lines = [
+        "UNITE ESPORTS COMMUNITY (UEC)",
+        header,
+        "----------------------------------------",
+        "",
+        intro,
+        "",
+    ]
+    for label, value in fields:
+        lines.append(f"{label:<16}: {value}")
+    lines.extend(
+        [
+            "",
+            "----------------------------------------",
+            footer_note,
+            "Dashboard : https://uec.pages.dev/tournaments.html",
+            "",
+            "UEC · PLAY. COMPETE. UNITE.",
+        ]
     )
-    return f"""<!doctype html>
-<html>
-<body style="margin:0;padding:32px 16px;background-color:#f5f5f5;color:#0a0a0a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Inter,Arial,sans-serif;">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:500px;margin:0 auto;background-color:#ffffff;border:1px solid #e5e5e5;border-top:3px solid #e50914;border-radius:8px;overflow:hidden;">
-    <tr>
-      <td style="padding:20px 26px 16px;border-bottom:1px solid #eeeeee;">
-        <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-          <tr>
-            <td style="width:36px;vertical-align:middle;">
-              <img src="{UEC_LOGO_URL}" alt="UEC" width="32" height="32" style="display:block;border:0;width:32px;height:32px;object-fit:contain;">
-            </td>
-            <td style="vertical-align:middle;padding-left:10px;">
-              <div style="font-size:12px;font-weight:700;color:#0a0a0a;letter-spacing:0.04em;">UNITE ESPORTS COMMUNITY</div>
-              <div style="font-size:10.5px;font-weight:700;color:#e50914;letter-spacing:0.08em;text-transform:uppercase;margin-top:2px;">{html.escape(kicker)}</div>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:22px 26px 26px;">
-        <h2 style="margin:0 0 8px;font-size:19px;font-weight:700;letter-spacing:-0.02em;color:#0a0a0a;">{html.escape(heading)}</h2>
-        <p style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#525252;">
-          {intro_html}
-        </p>
-        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
-          {rows_html}
-        </table>
-        <div style="margin-top:22px;">
-          <a href="{html.escape(cta_url)}" style="display:inline-block;padding:10px 18px;background-color:#0a0a0a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:12.5px;font-weight:600;letter-spacing:0.02em;">
-            {html.escape(cta_label)}
-          </a>
-        </div>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:12px 26px;background-color:#fafafa;border-top:1px solid #eeeeee;font-size:11px;color:#737373;text-align:center;">
-        UEC &middot; PLAY. COMPETE. UNITE.
-      </td>
-    </tr>
-  </table>
-</body>
-</html>"""
+    return "\n".join(lines)
 
 
 def build_approval_email_content(
     registration: Dict[str, Any],
     tournament: Optional[Dict[str, Any]] = None,
-) -> Tuple[str, str, str]:
-    """Build (subject, text_body, html_body) for a squad approval email."""
+) -> Tuple[str, str]:
+    """Build (subject, text_body) for a plain structured text approval email."""
     team_name = str(registration.get("teamName") or "Squad").strip()
     captain_ign = str(registration.get("captainIgn") or registration.get("userName") or "Captain").strip()
     in_game_id = str(registration.get("inGameId") or "—").strip()
@@ -152,36 +108,7 @@ def build_approval_email_content(
 
     subject = f"[UEC] Slot Approved: {team_name} — {t_title}"
 
-    lines = [
-        f"Hello {captain_ign},",
-        "",
-        f"Your squad registration for {t_title} ({t_game}) has been APPROVED.",
-        "",
-        f"Team Name: {team_name}",
-        f"Captain IGN: {captain_ign}",
-        f"In-Game UID: {in_game_id}",
-    ]
-    if squad_players:
-        lines.append(f"Roster: {squad_players}")
-    lines.append(f"Schedule: {t_schedule}")
-    if t_prize:
-        lines.append(f"Prize Pool: {t_prize}")
-    if pass_code:
-        lines.append(f"E-Ticket Pass Code: {pass_code}")
-    lines.append(f"Payment: {payment_status}" + (f" ({payment_ref})" if payment_ref else ""))
-    lines.extend(
-        [
-            "",
-            "You can view your E-Ticket Pass and room credentials (once released) at:",
-            "https://uec.pages.dev/tournaments.html",
-            "",
-            "See you in the lobby,",
-            "Unite Esports Community (UEC)",
-        ]
-    )
-    text_body = "\n".join(lines)
-
-    rows = [
+    fields = [
         ("Tournament", f"{t_title} ({t_game})"),
         ("Schedule", t_schedule),
         ("Team Name", team_name),
@@ -189,25 +116,20 @@ def build_approval_email_content(
         ("In-Game UID", in_game_id),
     ]
     if squad_players:
-        rows.append(("Roster", squad_players))
+        fields.append(("Roster", squad_players))
     if t_prize:
-        rows.append(("Prize Pool", t_prize))
+        fields.append(("Prize Pool", t_prize))
     if pass_code:
-        rows.append(("Pass Code", pass_code))
-    rows.append(("Payment", f"{payment_status}" + (f" ({payment_ref})" if payment_ref else "")))
+        fields.append(("Pass Code", pass_code))
+    fields.append(("Payment", f"{payment_status}" + (f" ({payment_ref})" if payment_ref else "")))
 
-    intro_html = (
-        f"Hi <strong>{html.escape(captain_ign)}</strong>, your squad "
-        f"<strong>{html.escape(team_name)}</strong> is confirmed for "
-        f"<strong>{html.escape(t_title)}</strong>."
+    text_body = _format_structured_text_email(
+        header="SQUAD SLOT APPROVED",
+        intro=f"Hello {captain_ign},\nYour squad registration for {t_title} ({t_game}) has been APPROVED.",
+        fields=fields,
+        footer_note="View your E-Ticket Pass and room credentials (once released) on your dashboard.",
     )
-    html_body = _render_uec_email_html(
-        kicker="Unite Esports Community",
-        heading="Squad Slot Approved",
-        intro_html=intro_html,
-        rows=rows,
-    )
-    return subject, text_body, html_body
+    return subject, text_body
 
 
 def build_room_credentials_email_content(
@@ -215,8 +137,8 @@ def build_room_credentials_email_content(
     tournament: Optional[Dict[str, Any]],
     room_id: str,
     room_password: str,
-) -> Tuple[str, str, str]:
-    """Build (subject, text_body, html_body) for a Room ID & Password release email."""
+) -> Tuple[str, str]:
+    """Build (subject, text_body) for a plain structured text Room ID & Password email."""
     team_name = str(registration.get("teamName") or "Squad").strip()
     captain_ign = str(registration.get("captainIgn") or registration.get("userName") or "Captain").strip()
     t_title = str((tournament or {}).get("title") or registration.get("tournamentTitle") or "UEC Tournament").strip()
@@ -224,67 +146,31 @@ def build_room_credentials_email_content(
     t_schedule = str((tournament or {}).get("schedule") or "TBA").strip()
 
     subject = f"[UEC] Room ID & Password: {t_title} — {team_name}"
-    text_body = "\n".join(
-        [
-            f"Hello {captain_ign},",
-            "",
-            f"Room credentials for {t_title} ({t_game}) are now LIVE for squad {team_name}.",
-            "",
-            f"Room ID: {room_id}",
-            f"Password: {room_password}",
-            f"Schedule: {t_schedule}",
-            "",
-            "Please join the custom room before match start. Do not share these credentials outside your registered squad.",
-            "View your E-Ticket & lobby details at: https://uec.pages.dev/tournaments.html",
-            "",
-            "Good luck,",
-            "Unite Esports Community (UEC)",
-        ]
-    )
-
-    rows = [
-        ("Room ID", room_id, True),
-        ("Password", room_password, True),
+    fields = [
+        ("Room ID", room_id),
+        ("Password", room_password),
         ("Tournament", f"{t_title} ({t_game})"),
         ("Team Name", team_name),
         ("Captain IGN", captain_ign),
         ("Schedule", t_schedule),
     ]
-    intro_html = (
-        f"Hi <strong>{html.escape(captain_ign)}</strong>, your match lobby for "
-        f"<strong>{html.escape(t_title)}</strong> is ready. Please join on time and keep these details within "
-        f"<strong>{html.escape(team_name)}</strong>."
+    text_body = _format_structured_text_email(
+        header="ROOM CREDENTIALS RELEASED",
+        intro=f"Hello {captain_ign},\nMatch lobby credentials for {t_title} are now live for squad {team_name}.",
+        fields=fields,
+        footer_note="Join before match start. Keep these credentials strictly within your registered squad.",
     )
-    html_body = _render_uec_email_html(
-        kicker="Match Lobby Credentials",
-        heading="Room ID & Password Released",
-        intro_html=intro_html,
-        rows=rows,
-        cta_label="Open Tournament Dashboard",
-    )
-    return subject, text_body, html_body
+    return subject, text_body
 
 
 def room_mail_key(reg_id: str, room_id: str, room_password: str) -> str:
     return f"{reg_id}:{room_id}:{room_password}"
 
 
-def build_approval_email(
-    registration: Dict[str, Any],
-    tournament: Optional[Dict[str, Any]] = None,
-    from_addr: str = "uniteesportscommunity@gmail.com",
-) -> EmailMessage:
-    """Build a multipart plain-text + HTML EmailMessage for SMTP delivery."""
-    to_email = str(registration.get("userEmail") or "").strip()
-    subject, text_body, html_body = build_approval_email_content(registration, tournament=tournament)
-    return _build_email_message(to_email, subject, text_body, html_body, from_addr)
-
-
 def _build_email_message(
     to_email: str,
     subject: str,
     text_body: str,
-    html_body: str,
     from_addr: str,
 ) -> EmailMessage:
     msg = EmailMessage()
@@ -292,22 +178,30 @@ def _build_email_message(
     msg["From"] = from_addr
     msg["To"] = to_email
     msg.set_content(text_body)
-    msg.add_alternative(html_body, subtype="html")
     return msg
+
+
+def build_approval_email(
+    registration: Dict[str, Any],
+    tournament: Optional[Dict[str, Any]] = None,
+    from_addr: str = "uniteesportscommunity@gmail.com",
+) -> EmailMessage:
+    """Build a plain structured text EmailMessage for SMTP delivery."""
+    to_email = str(registration.get("userEmail") or "").strip()
+    subject, text_body = build_approval_email_content(registration, tournament=tournament)
+    return _build_email_message(to_email, subject, text_body, from_addr)
 
 
 def _send_via_mail_webhook(
     to_email: str,
     subject: str,
     text_body: str,
-    html_body: str,
     cfg: Settings,
 ) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "to": to_email,
         "subject": subject,
         "textBody": text_body,
-        "htmlBody": html_body,
         "senderName": "Unite Esports Community (UEC)",
     }
     if cfg.mail_webhook_secret:
@@ -336,7 +230,7 @@ def _send_via_mail_webhook(
             pass
         return {"ok": True, "provider": "webhook", "to": to_email}
     except Exception as exc:
-        logger.warning("Failed to send approval email via webhook to %s: %s", to_email, exc)
+        logger.warning("Failed to send email via webhook to %s: %s", to_email, exc)
         return {"ok": False, "provider": "webhook", "skipped": False, "error": str(exc)}
 
 
@@ -344,7 +238,6 @@ def _deliver_email_sync(
     to_email: str,
     subject: str,
     text_body: str,
-    html_body: str,
     cfg: Settings,
 ) -> Dict[str, Any]:
     if not is_valid_email(to_email):
@@ -353,13 +246,13 @@ def _deliver_email_sync(
         return {"ok": False, "skipped": True, "reason": "mail_unconfigured"}
 
     if cfg.mail_webhook_enabled:
-        return _send_via_mail_webhook(to_email, subject, text_body, html_body, cfg)
+        return _send_via_mail_webhook(to_email, subject, text_body, cfg)
 
     sender = cfg.smtp_from or cfg.smtp_user
     if "<" not in sender:
         sender = f"Unite Esports Community <{sender}>"
 
-    msg = _build_email_message(to_email, subject, text_body, html_body, from_addr=sender)
+    msg = _build_email_message(to_email, subject, text_body, from_addr=sender)
     context = ssl.create_default_context()
 
     try:
@@ -385,10 +278,10 @@ def send_approval_email_sync(
     tournament: Optional[Dict[str, Any]],
     cfg: Settings,
 ) -> Dict[str, Any]:
-    """Send an approval email via Apps Script webhook (preferred if configured) or SMTP."""
+    """Send a plain structured text approval email via webhook or SMTP."""
     to_email = str(registration.get("userEmail") or "").strip()
-    subject, text_body, html_body = build_approval_email_content(registration, tournament=tournament)
-    return _deliver_email_sync(to_email, subject, text_body, html_body, cfg)
+    subject, text_body = build_approval_email_content(registration, tournament=tournament)
+    return _deliver_email_sync(to_email, subject, text_body, cfg)
 
 
 async def send_approval_email(
@@ -407,12 +300,12 @@ def send_room_credentials_email_sync(
     room_password: str,
     cfg: Settings,
 ) -> Dict[str, Any]:
-    """Send a Room ID & Password release email via Apps Script webhook or SMTP."""
+    """Send a plain structured text Room ID & Password email via webhook or SMTP."""
     to_email = str(registration.get("userEmail") or "").strip()
-    subject, text_body, html_body = build_room_credentials_email_content(
+    subject, text_body = build_room_credentials_email_content(
         registration, tournament, room_id, room_password
     )
-    return _deliver_email_sync(to_email, subject, text_body, html_body, cfg)
+    return _deliver_email_sync(to_email, subject, text_body, cfg)
 
 
 async def send_room_credentials_email(

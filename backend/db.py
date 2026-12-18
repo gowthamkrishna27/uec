@@ -255,10 +255,19 @@ class SQLiteStore:
                     division TEXT NOT NULL DEFAULT '',
                     bio TEXT NOT NULL DEFAULT '',
                     icon TEXT NOT NULL DEFAULT 'fas fa-gamepad',
+                    photo_url TEXT NOT NULL DEFAULT '',
+                    link_url TEXT NOT NULL DEFAULT '',
                     created_at INTEGER NOT NULL
                 )
                 """
             )
+            tm_cols = {row[1] for row in conn.execute("PRAGMA table_info(team_members)").fetchall()}
+            for col_name, col_def in (
+                ("photo_url", "TEXT NOT NULL DEFAULT ''"),
+                ("link_url", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if col_name not in tm_cols:
+                    conn.execute(f"ALTER TABLE team_members ADD COLUMN {col_name} {col_def}")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS tournament_overlays (
@@ -279,6 +288,7 @@ class SQLiteStore:
                 """
             )
 
+            was_fresh = conn.execute("SELECT COUNT(*) FROM site_settings").fetchone()[0] == 0
             for key, val in DEFAULT_SITE_SETTINGS.items():
                 conn.execute(
                     "INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)",
@@ -286,7 +296,7 @@ class SQLiteStore:
                 )
 
             team_count = conn.execute("SELECT COUNT(*) FROM team_members").fetchone()[0]
-            if team_count == 0:
+            if was_fresh and team_count == 0:
                 now = int(time.time() * 1000)
                 for item in DEFAULT_TEAM_MEMBERS:
                     conn.execute(
@@ -1066,7 +1076,7 @@ class SQLiteStore:
     def list_team_members(self) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT id, name, role, division, bio, icon, created_at FROM team_members ORDER BY id ASC"
+                "SELECT id, name, role, division, bio, icon, photo_url, link_url, created_at FROM team_members ORDER BY id ASC"
             ).fetchall()
         return [
             {
@@ -1076,6 +1086,8 @@ class SQLiteStore:
                 "division": r["division"],
                 "bio": r["bio"],
                 "icon": r["icon"],
+                "photoUrl": r["photo_url"],
+                "linkUrl": r["link_url"],
                 "createdAt": r["created_at"],
             }
             for r in rows
@@ -1088,15 +1100,17 @@ class SQLiteStore:
         division: str = "",
         bio: str = "",
         icon: str = "fas fa-gamepad",
+        photo_url: str = "",
+        link_url: str = "",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
         with self._connect() as conn:
             cur = conn.execute(
                 """
-                INSERT INTO team_members (name, role, division, bio, icon, created_at)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO team_members (name, role, division, bio, icon, photo_url, link_url, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (name, role, division, bio, icon, now),
+                (name, role, division, bio, icon, photo_url, link_url, now),
             )
             conn.commit()
             mid = cur.lastrowid
@@ -1107,6 +1121,8 @@ class SQLiteStore:
             "division": division,
             "bio": bio,
             "icon": icon,
+            "photoUrl": photo_url,
+            "linkUrl": link_url,
             "createdAt": now,
         }
 

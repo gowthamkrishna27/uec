@@ -71,8 +71,8 @@ $(document).ready(function () {
                 sub: 'Publish community announcements and tournament recaps to blog.html.'
             },
             team: {
-                title: 'Team Roster',
-                sub: 'Manage leadership and division cards displayed on team.html.'
+                title: 'Core Team',
+                sub: 'Manage core members and profile/photo links displayed from the database on the public site.'
             },
             overlay: {
                 title: 'Stream Overlay (OBS Studio)',
@@ -1050,22 +1050,42 @@ $(document).ready(function () {
         function renderTeam(members) {
             var $list = $('#uecAdminTeamList').empty();
             if (!members || !members.length) {
-                $list.append($('<div>').addClass('uec-admin-empty').text('No team cards yet.'));
+                $list.append($('<div>').addClass('uec-admin-empty').text('No core team members added yet.'));
                 return;
             }
             members.forEach(function (m) {
                 var $row = $('<div>').addClass('uec-admin-row');
                 var $left = $('<div>').addClass('d-flex align-items-center').css({ gap: '12px', minWidth: 0 });
-                $left.append(
-                    $('<div>').addClass('uec-admin-mini-icon').append($('<i>').addClass(m.icon || 'fas fa-gamepad'))
-                );
+                var $avatar = $('<div>').addClass('uec-admin-mini-icon');
+                if (m.photoUrl && /^(https?:\/\/|img\/)/i.test(m.photoUrl)) {
+                    $avatar.append($('<img>').attr({ src: m.photoUrl, alt: m.name }).css({ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }));
+                } else {
+                    $avatar.append($('<i>').addClass(m.icon || 'fas fa-gamepad'));
+                }
+                $left.append($avatar);
                 var $info = $('<div>').addClass('uec-admin-row-info');
+                var subParts = [];
+                if (m.bio || m.division) {
+                    subParts.push(m.bio || m.division);
+                }
+                if (m.linkUrl) {
+                    subParts.push(m.linkUrl);
+                }
                 $info.append(
                     $('<strong>').text(m.name + ' · ' + m.role),
-                    $('<span>').text(m.bio || m.division || '')
+                    $('<span>').text(subParts.join(' · '))
                 );
                 $left.append($info);
 
+                var $actions = $('<div>').addClass('uec-admin-row-actions');
+                if (m.linkUrl && /^https?:\/\//i.test(m.linkUrl)) {
+                    $actions.append(
+                        $('<a>')
+                            .attr({ href: m.linkUrl, target: '_blank', rel: 'noopener noreferrer' })
+                            .addClass('uec-admin-btn')
+                            .text('Link')
+                    );
+                }
                 var $del = $('<button>')
                     .attr('type', 'button')
                     .addClass('uec-admin-btn uec-admin-btn-danger')
@@ -1073,11 +1093,12 @@ $(document).ready(function () {
                     .on('click', function () {
                         window.UECAuth.apiFetch('/api/admin/team/' + encodeURIComponent(m.id), { method: 'DELETE' })
                             .then(function () {
-                                notify('Team member removed.');
+                                notify('Core member removed.');
                                 loadOverview();
                             });
                     });
-                $row.append($left, $del);
+                $actions.append($del);
+                $row.append($left, $actions);
                 $list.append($row);
             });
         }
@@ -1802,6 +1823,8 @@ $(document).ready(function () {
                 name: $.trim($('#tmName').val()),
                 role: $.trim($('#tmRole').val()),
                 icon: $('#tmIcon').val(),
+                photoUrl: $.trim($('#tmPhotoUrl').val()),
+                linkUrl: $.trim($('#tmLinkUrl').val()),
                 bio: $.trim($('#tmBio').val())
             };
             window.UECAuth.apiFetch('/api/admin/team', {
@@ -1812,10 +1835,10 @@ $(document).ready(function () {
                     throw new Error('Failed');
                 }
                 $('#uecTeamForm')[0].reset();
-                notify('Team member added.');
+                notify('Core team member added.');
                 loadOverview();
             }).catch(function () {
-                notify('Could not add team member.');
+                notify('Could not add core team member.');
             });
         });
 

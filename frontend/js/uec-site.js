@@ -1763,27 +1763,70 @@
             .catch(function () { });
     }
 
-    function renderTeam(members) {
-        var $grid = $('#uecTeamGrid');
-        if (!$grid.length || !members || !members.length) {
-            return;
+    function buildTeamCardCol(m) {
+        var $col = $('<div>').addClass('col-sm-6 col-lg-3 mb-4');
+        var $card = $('<div>').addClass('uec-team-card');
+        var $avatar = $('<div>').addClass('uec-team-avatar');
+        var photoSrc = $.trim(m.photoUrl || '');
+        if (/^(https?:\/\/|img\/)/i.test(photoSrc)) {
+            var $img = $('<img>').attr({ src: photoSrc, alt: m.name || 'Core Team', loading: 'lazy' });
+            $img.on('error', function () {
+                $avatar.empty().append($('<i>').addClass(m.icon || 'fas fa-gamepad'));
+            });
+            $avatar.append($img);
+        } else {
+            $avatar.append($('<i>').addClass(m.icon || 'fas fa-gamepad'));
         }
-        $grid.empty();
-        members.forEach(function (m) {
-            var $col = $('<div>').addClass('col-sm-6 col-lg-3 mb-4');
-            var $card = $('<div>').addClass('uec-team-card');
-            var $avatar = $('<div>').addClass('uec-team-avatar').append(
-                $('<i>').addClass(m.icon || 'fas fa-gamepad')
-            );
+        $card.append(
+            $avatar,
+            $('<h4>').text(m.name || ''),
+            $('<span>').addClass('uec-team-role').text(m.role || ''),
+            $('<p>').text(m.bio || '')
+        );
+        var linkHref = safeUrl(m.linkUrl || '');
+        if (linkHref !== '#') {
             $card.append(
-                $avatar,
-                $('<h4>').text(m.name),
-                $('<span>').addClass('uec-team-role').text(m.role),
-                $('<p>').text(m.bio || '')
+                $('<a>')
+                    .addClass('uec-team-link')
+                    .attr({ href: linkHref, target: '_blank', rel: 'noopener noreferrer' })
+                    .html('View Profile <i class="fas fa-arrow-right ml-1"></i>')
             );
-            $col.append($card);
-            $grid.append($col);
-        });
+        }
+        $col.append($card);
+        return $col;
+    }
+
+    function renderTeam(members) {
+        var list = Array.isArray(members) ? members : [];
+        var $grid = $('#uecTeamGrid');
+        if ($grid.length) {
+            $grid.empty();
+            if (!list.length) {
+                $grid.append(
+                    $('<div>').addClass('col-12 text-center').append(
+                        $('<p>').addClass('text-white-50 mb-0').text('Core team members will appear here once added in Admin.')
+                    )
+                );
+            } else {
+                list.forEach(function (m) {
+                    $grid.append(buildTeamCardCol(m));
+                });
+            }
+        }
+
+        var $homeSection = $('#uecHomeTeamSection');
+        var $homeGrid = $('#uecHomeTeamGrid');
+        if ($homeSection.length && $homeGrid.length) {
+            $homeGrid.empty();
+            if (!list.length) {
+                $homeSection.addClass('d-none');
+            } else {
+                list.forEach(function (m) {
+                    $homeGrid.append(buildTeamCardCol(m));
+                });
+                $homeSection.removeClass('d-none');
+            }
+        }
     }
 
     function renderBlogPosts(posts, query) {

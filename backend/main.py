@@ -301,6 +301,8 @@ class TeamMemberCreateRequest(BaseModel):
     division: str = ""
     bio: str = ""
     icon: str = "fas fa-gamepad"
+    photoUrl: str = ""
+    linkUrl: str = ""
 
 
 def parse_entry_fee_paise(entry_fee: str) -> int:
@@ -1739,12 +1741,18 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         role = body.role.strip()
         if not name or not role:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Name and role are required.")
+        photo_raw = body.photoUrl.strip()[:400]
+        link_raw = body.linkUrl.strip()[:400]
+        photo_clean = photo_raw if re.match(r"^(https?://|img/)", photo_raw, re.IGNORECASE) else ""
+        link_clean = link_raw if re.match(r"^https?://", link_raw, re.IGNORECASE) else ""
         member = store.create_team_member(
             name=name[:40],
             role=role[:40],
             division=body.division.strip()[:30],
             bio=body.bio.strip()[:160],
             icon=body.icon.strip()[:40] or "fas fa-gamepad",
+            photo_url=photo_clean,
+            link_url=link_clean,
         )
         invalidate_site_data_cache()
         return {"member": member}

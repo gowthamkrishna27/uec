@@ -90,7 +90,7 @@
                 <span class="uec-nav-count" id="uecNavCountBlog">0</span>
             </button>
             <button type="button" class="uec-admin-nav-btn" data-tab="team">
-                <i class="fas fa-users"></i><span>Team Roster</span>
+                <i class="fas fa-users"></i><span>Core Team</span>
                 <span class="uec-nav-count" id="uecNavCountTeam">0</span>
             </button>
 
@@ -166,7 +166,7 @@
                     </div>
                     <div class="col-6 col-md-4 col-lg-2 mb-3">
                         <button type="button" class="uec-admin-stat uec-kpi-5" data-jump-tab="team">
-                            <span class="uec-admin-stat-label">Team Leads</span>
+                            <span class="uec-admin-stat-label">Core Team</span>
                             <strong id="uecStatTeam">0</strong>
                         </button>
                     </div>
@@ -208,7 +208,7 @@
                             <div class="uec-admin-quick-grid">
                                 <button type="button" class="uec-admin-btn" data-jump-tab="tournaments">+ Add Tournament</button>
                                 <button type="button" class="uec-admin-btn" data-jump-tab="blog">+ Publish Post</button>
-                                <button type="button" class="uec-admin-btn" data-jump-tab="team">+ Update Team</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="team">+ Core Team</button>
                                 <button type="button" class="uec-admin-btn" data-jump-tab="site">Edit Site Copy</button>
                             </div>
                         </div>
@@ -654,13 +654,13 @@
                 </div>
             </section>
 
-            <!-- Tab: Team -->
+            <!-- Tab: Core Team -->
             <section class="uec-admin-tab" id="tab-team">
                 <div class="row">
                     <div class="col-lg-5 mb-4">
                         <form id="uecTeamForm" class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
-                                <h4>Add Team Member</h4>
+                                <h4>Add Core Member</h4>
                             </div>
                             <div class="mb-3">
                                 <label class="uec-admin-label">Name / IGN</label>
@@ -669,10 +669,10 @@
                             <div class="row">
                                 <div class="col-6 mb-3">
                                     <label class="uec-admin-label">Role</label>
-                                    <input type="text" id="tmRole" class="uec-admin-input" placeholder="IGL / Lead" required>
+                                    <input type="text" id="tmRole" class="uec-admin-input" placeholder="Founder / IGL / Lead" required>
                                 </div>
                                 <div class="col-6 mb-3">
-                                    <label class="uec-admin-label">Icon</label>
+                                    <label class="uec-admin-label">Fallback Icon</label>
                                     <select id="tmIcon" class="uec-admin-input">
                                         <option value="fas fa-crown">Crown (Lead)</option>
                                         <option value="fas fa-crosshairs">Crosshair (BGMI)</option>
@@ -683,17 +683,25 @@
                                 </div>
                             </div>
                             <div class="mb-3">
+                                <label class="uec-admin-label">Photo / Avatar Link (optional)</label>
+                                <input type="text" id="tmPhotoUrl" class="uec-admin-input" placeholder="https://... or img/...">
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label">Profile / Social Link (optional)</label>
+                                <input type="url" id="tmLinkUrl" class="uec-admin-input" placeholder="https://instagram.com/... or https://...">
+                            </div>
+                            <div class="mb-3">
                                 <label class="uec-admin-label">Short Bio</label>
                                 <textarea id="tmBio" rows="2" class="uec-admin-input" placeholder="Role details or division"></textarea>
                             </div>
-                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add to Team</button>
+                            <button type="submit" class="uec-admin-btn uec-admin-btn-primary w-100">Add to Core Team</button>
                         </form>
                     </div>
 
                     <div class="col-lg-7 mb-4">
                         <div class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
-                                <h4>Current Team Cards</h4>
+                                <h4>Core Team Members</h4>
                             </div>
                             <div id="uecAdminTeamList" class="uec-admin-list"></div>
                         </div>

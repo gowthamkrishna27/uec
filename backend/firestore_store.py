@@ -29,20 +29,23 @@ class FirestoreStore:
             settings_ref.set(dict(DEFAULT_SITE_SETTINGS))
 
         team_col = self.client.collection("team_members")
-        existing_team = list(team_col.limit(1).stream())
-        if not existing_team:
-            now = int(time.time() * 1000)
-            for idx, item in enumerate(DEFAULT_TEAM_MEMBERS):
-                team_col.add(
-                    {
-                        "name": item["name"],
-                        "role": item["role"],
-                        "division": item["division"],
-                        "bio": item["bio"],
-                        "icon": item["icon"],
-                        "createdAt": now + idx,
-                    }
-                )
+        if not snap.exists:
+            existing_team = list(team_col.limit(1).stream())
+            if not existing_team:
+                now = int(time.time() * 1000)
+                for idx, item in enumerate(DEFAULT_TEAM_MEMBERS):
+                    team_col.add(
+                        {
+                            "name": item["name"],
+                            "role": item["role"],
+                            "division": item["division"],
+                            "bio": item["bio"],
+                            "icon": item["icon"],
+                            "photoUrl": "",
+                            "linkUrl": "",
+                            "createdAt": now + idx,
+                        }
+                    )
 
     def upsert_member(self, uid: str, name: str, email: str = "", photo_url: str = "") -> None:
         now = int(time.time() * 1000)
@@ -757,6 +760,8 @@ class FirestoreStore:
                     "division": d.get("division", ""),
                     "bio": d.get("bio", ""),
                     "icon": d.get("icon", "fas fa-gamepad"),
+                    "photoUrl": d.get("photoUrl", ""),
+                    "linkUrl": d.get("linkUrl", ""),
                     "createdAt": d.get("createdAt", 0),
                 }
             )
@@ -769,6 +774,8 @@ class FirestoreStore:
         division: str = "",
         bio: str = "",
         icon: str = "fas fa-gamepad",
+        photo_url: str = "",
+        link_url: str = "",
     ) -> Dict[str, Any]:
         now = int(time.time() * 1000)
         payload = {
@@ -777,6 +784,8 @@ class FirestoreStore:
             "division": division,
             "bio": bio,
             "icon": icon,
+            "photoUrl": photo_url,
+            "linkUrl": link_url,
             "createdAt": now,
         }
         _, doc_ref = self.client.collection("team_members").add(payload)
