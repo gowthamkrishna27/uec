@@ -15,6 +15,36 @@ $(document).ready(function () {
         var $sectionSub = $('#uecAdminSectionSub');
         var $refreshIcon = $('#uecRefreshIcon');
 
+        var THEME_STORAGE_KEY = 'uec_admin_theme';
+
+        function applyAdminTheme(theme) {
+            var next = theme === 'light' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-admin-theme', next);
+            document.body.setAttribute('data-admin-theme', next);
+            try {
+                window.localStorage.setItem(THEME_STORAGE_KEY, next);
+            } catch (_err) {}
+            var isLight = next === 'light';
+            $('#uecThemeIcon').attr('class', isLight ? 'fas fa-moon' : 'fas fa-sun');
+            $('#uecThemeLabel').text(isLight ? 'Dark' : 'Light');
+            $('#uecThemeToggle').attr('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+        }
+
+        (function initAdminTheme() {
+            var initial = document.documentElement.getAttribute('data-admin-theme');
+            if (initial !== 'light' && initial !== 'dark') {
+                try {
+                    initial = window.localStorage.getItem(THEME_STORAGE_KEY);
+                } catch (_err) {}
+            }
+            applyAdminTheme(initial === 'light' ? 'light' : 'dark');
+        })();
+
+        $('#uecThemeToggle').on('click', function () {
+            var current = document.documentElement.getAttribute('data-admin-theme');
+            applyAdminTheme(current === 'light' ? 'dark' : 'light');
+        });
+
         if (!$gate.length) {
             return;
         }
@@ -513,23 +543,13 @@ $(document).ready(function () {
                     badgeText += (Number(t.eligibleCount || 0) + ' approved');
                 }
                 var $chip = $('<div>')
-                    .css({
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '3px 9px',
-                        borderRadius: '5px',
-                        fontSize: '11px',
-                        background: st.lastError ? 'rgba(220,38,38,0.14)' : 'rgba(255,255,255,0.05)',
-                        border: '1px solid ' + (st.lastError ? 'rgba(220,38,38,0.4)' : 'rgba(255,255,255,0.1)'),
-                        color: st.lastError ? '#fca5a5' : (st.ok ? '#86efac' : '#9aa3b5')
-                    });
+                    .addClass('uec-sheet-sync-pill ' + (st.lastError ? 'is-error' : (st.ok ? 'is-ok' : '')));
                 $chip.append($('<span>').text(badgeText));
                 if (targetUrl) {
                     $chip.append(
                         $('<a>')
                             .attr({ href: targetUrl, target: '_blank', rel: 'noopener noreferrer' })
-                            .css({ color: '#fff', textDecoration: 'underline', fontWeight: 600 })
+                            .addClass('uec-admin-link-inline')
                             .text('Open')
                     );
                 }
@@ -624,7 +644,7 @@ $(document).ready(function () {
                 $info.append(
                     $titleLine,
                     $('<span>').text(meta || 'No schedule set'),
-                    $('<span>').css({ color: t.hasRoomCredentials ? '#4ade80' : '#8b94a7', fontSize: '11.5px' }).text(roomSummary)
+                    $('<span>').addClass('uec-room-cred-tag ' + (t.hasRoomCredentials ? 'is-set' : '')).text(roomSummary)
                 );
 
                 var $actions = $('<div>').addClass('uec-admin-row-actions');
@@ -826,7 +846,7 @@ $(document).ready(function () {
                 $list.append($('<div>').addClass('uec-admin-empty').text('No tournament registrations match the current filter.'));
                 $tbody.append(
                     $('<tr>').append(
-                        $('<td>').attr('colspan', 13).css({ textAlign: 'center', color: '#8b94a7', padding: '18px' })
+                        $('<td>').attr('colspan', 13).addClass('uec-sheet-empty-cell')
                             .text('No registrations match the current filter.')
                     )
                 );

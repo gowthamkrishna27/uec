@@ -7,9 +7,24 @@
     <title>Admin Command Center — UEC</title>
     <link rel="icon" href="img/UEC-logo.png">
     <link rel="preconnect" href="https://uec-pj9l.onrender.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="css/bootstrap.min.css">
     <link rel="stylesheet" href="css/all.css">
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/admin.css">
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('uec_admin_theme');
+                var theme = (saved === 'light' || saved === 'dark') ? saved : 'dark';
+                document.documentElement.setAttribute('data-admin-theme', theme);
+            } catch (_e) {
+                document.documentElement.setAttribute('data-admin-theme', 'dark');
+            }
+        })();
+    </script>
 </head>
 
 <body class="uec-admin-page">
@@ -28,9 +43,13 @@
             </a>
         </div>
         <div class="uec-admin-top-actions">
+            <button type="button" id="uecThemeToggle" class="uec-theme-toggle" aria-label="Switch to light theme" title="Toggle Dark / Light theme">
+                <i class="fas fa-sun" id="uecThemeIcon"></i>
+                <span class="uec-theme-toggle-label" id="uecThemeLabel">Light</span>
+            </button>
             <span class="uec-admin-user-pill d-none d-md-inline-flex" id="uecAdminEmail">Not signed in</span>
             <a href="index.html" class="uec-admin-btn">
-                <i class="fas fa-arrow-left mr-1"></i>Live Site
+                <i class="fas fa-external-link-alt mr-1"></i>Live Site
             </a>
             <button type="button" id="uecAdminSignOut" class="uec-admin-btn uec-admin-btn-danger" hidden>Sign Out</button>
         </div>
@@ -446,7 +465,7 @@
                                     <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
                                 </div>
                             </div>
-                            <p class="mb-0 mt-1" style="font-size: 12px; color: #8b94a7;">
+                            <p class="mb-0 mt-1 uec-admin-muted">
                                 Used as fallback when Razorpay env credentials are unavailable or null. Whenever Razorpay env keys are configured, Razorpay checkout is used automatically.
                             </p>
                         </div>
@@ -740,7 +759,7 @@
                             </div>
                             <div id="bcStreamsList" class="uec-ov-links-list mb-3" style="grid-template-columns: 1fr;"></div>
 
-                            <div class="d-flex justify-content-between align-items-center mb-2 pt-2" style="border-top: 1px solid rgba(255,255,255,0.08);">
+                            <div class="d-flex justify-content-between align-items-center mb-2 uec-admin-divider-head">
                                 <label class="uec-admin-label mb-0">Match Schedule &amp; Casters</label>
                                 <button type="button" id="bcAddScheduleBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">+ Add Match</button>
                             </div>
@@ -867,7 +886,7 @@
                                 </div>
                             </div>
 
-                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                            <div class="uec-admin-panel-head mt-2 uec-admin-divider-head">
                                 <h4>Source Links (ON / OFF)</h4>
                                 <button type="button" id="ovAddCustomLinkBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">
                                     + Link
@@ -875,7 +894,7 @@
                             </div>
                             <div id="ovMultiLinksList" class="uec-ov-links-list mb-3"></div>
 
-                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                            <div class="uec-admin-panel-head mt-2 uec-admin-divider-head">
                                 <h4>Live Lower-Third / MVP Alert</h4>
                                 <div class="d-flex align-items-center" style="gap: 6px;">
                                     <button type="button" id="ovClearLtBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">Clear</button>
@@ -891,7 +910,7 @@
                                 </div>
                             </div>
 
-                            <div class="uec-admin-panel-head mt-2" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08);">
+                            <div class="uec-admin-panel-head mt-2 uec-admin-divider-head">
                                 <h4>Leaderboard Standings</h4>
                                 <button type="button" id="ovAddRowBtn" class="uec-admin-btn">
                                     + Add Squad
@@ -909,7 +928,7 @@
                             <div class="uec-ov-preview-wrap">
                                 <iframe id="ovPreviewFrame" title="UEC OBS Overlay Preview" src="about:blank"></iframe>
                             </div>
-                            <p class="mt-3 mb-0" style="font-size: 12px; color: #8b94a7; line-height: 1.55;">
+                            <p class="mt-3 mb-0 uec-admin-muted">
                                 <strong>OBS Setup:</strong> Add a <strong>Browser</strong> source &rarr; paste the URL above &rarr; set Width <strong>1920</strong>, Height <strong>1080</strong>. Updates push live via WebSocket without refreshing OBS.
                             </p>
                         </div>
@@ -945,11 +964,11 @@
                     <div class="mb-3">
                         <label class="uec-admin-label" for="uecRoomReleaseInput">Scheduled Release Time</label>
                         <input type="datetime-local" id="uecRoomReleaseInput" class="uec-admin-input">
-                        <small style="display: block; color: #8b94a7; margin-top: 4px; font-size: 11px;">
+                        <small class="uec-admin-muted" style="display: block; margin-top: 4px; font-size: 11px;">
                             At this time, eligible Approved squads automatically receive WhatsApp details and see them on their dashboard. Leave blank or click Release Now to send immediately.
                         </small>
                     </div>
-                    <div id="uecRoomWaNote" class="mb-3" style="font-size: 11.5px; color: #94a3b8;"></div>
+                    <div id="uecRoomWaNote" class="mb-3 uec-admin-muted" style="font-size: 11.5px;"></div>
                     <div class="uec-reg-actions">
                         <button type="submit" id="uecRoomSaveBtn" class="uec-admin-btn">Save Schedule</button>
                         <button type="button" id="uecRoomReleaseNowBtn" class="uec-admin-btn uec-admin-btn-primary">Save &amp; Release Now</button>
