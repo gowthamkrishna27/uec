@@ -5362,9 +5362,21 @@ body.uec-admin-page {
   text-align: center;
   font-size: 13px;
   font-weight: 600;
-  padding: 7px 14px;
+  line-height: 1.4;
+  padding: 8px 14px;
+  width: 100%;
+  flex-shrink: 0;
   position: relative;
   z-index: 1010;
+}
+
+body.uec-has-announcement:not(.uec-discord-page) header.main_menu:not(.menu_fixed) {
+  top: var(--uec-announce-h, 0px);
+}
+
+body.uec-has-announcement header.main_menu:not(.menu_fixed) .navbar-brand img {
+  margin-top: 0;
+  margin-bottom: 0;
 }
 
 .uec-live-tournament-card {
@@ -7107,4 +7119,152 @@ input:checked + .uec-ov-switch-track::after {
   font-size: 12.5px;
   color: #94a3b8;
   margin-top: 12px;
+}
+
+/* Pop-up Image Announcement Modal */
+
+.uec-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  background: rgba(4, 7, 15, 0.84);
+  backdrop-filter: blur(6px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.uec-popup-backdrop.is-open {
+  display: flex;
+}
+
+.uec-popup-modal {
+  position: relative;
+  width: 100%;
+  max-width: 490px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #0b111f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid #fc0002;
+  border-radius: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  color: #f8fafc;
+  font-family: "Poppins", sans-serif;
+  animation: uecPopupIn 0.22s ease-out;
+}
+
+@keyframes uecPopupIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.uec-popup-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 17, 31, 0.86);
+  color: #ffffff;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.uec-popup-close:hover {
+  background: #fc0002;
+  border-color: #fc0002;
+  transform: scale(1.05);
+}
+
+.uec-popup-media {
+  position: relative;
+  width: 100%;
+  background: #070b15;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.uec-popup-media img {
+  display: block;
+  width: 100%;
+  max-height: 380px;
+  object-fit: cover;
+}
+
+.uec-popup-body {
+  padding: 20px 22px 22px;
+}
+
+.uec-popup-kicker {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #ff4d4f;
+  margin-bottom: 6px;
+}
+
+.uec-popup-body h3 {
+  font-family: "Poppins", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.3;
+  margin: 0 0 8px;
+}
+
+.uec-popup-body p {
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #cbd5e1;
+  margin: 0;
+}
+
+.uec-popup-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.uec-popup-dismiss-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  border-radius: 4px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.uec-popup-dismiss-btn:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.uec-popup-actions .btn_1 {
+  padding: 10px 20px;
+  font-size: 13px;
+  line-height: 1.2;
 }

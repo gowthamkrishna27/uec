@@ -12,6 +12,153 @@
         return '#';
     }
 
+    function safePopupImageUrl(raw) {
+        var val = $.trim(raw || '');
+        if (!val) {
+            return '';
+        }
+        if (/^(https?:\/\/|\/)/i.test(val) || /^[a-z0-9._/-]+\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(val)) {
+            return val;
+        }
+        return '';
+    }
+
+    function syncAnnouncementNavbarOffset() {
+        var $bar = $('#uecAnnouncementBar');
+        if ($bar.length && $bar.is(':visible')) {
+            var h = Math.ceil($bar.outerHeight() || 0);
+            document.documentElement.style.setProperty('--uec-announce-h', h + 'px');
+            $('body').addClass('uec-has-announcement');
+        } else {
+            document.documentElement.style.setProperty('--uec-announce-h', '0px');
+            $('body').removeClass('uec-has-announcement');
+        }
+    }
+
+    var announcementOffsetBound = false;
+    function bindAnnouncementResizeSync() {
+        if (announcementOffsetBound) {
+            return;
+        }
+        announcementOffsetBound = true;
+        $(window).on('resize orientationchange load', syncAnnouncementNavbarOffset);
+        if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+            document.fonts.ready.then(syncAnnouncementNavbarOffset).catch(function () {});
+        }
+    }
+
+    var popupEscBound = false;
+    var activePopupSignature = '';
+
+    function closeAnnouncementPopup(markDismissed) {
+        var $backdrop = $('#uecAnnouncementPopupBackdrop');
+        if ($backdrop.length) {
+            $backdrop.removeClass('is-open');
+        }
+        if (markDismissed && activePopupSignature) {
+            try {
+                window.sessionStorage.setItem('uec_popup_dismissed', activePopupSignature);
+            } catch (_e) {}
+        }
+    }
+
+    function renderAnnouncementPopup(cfg) {
+        if (!cfg || $('.uec-overlay-root').length || $('body').hasClass('uec-admin-page')) {
+            return;
+        }
+        var enabled = Boolean(cfg.announcementPopupEnabled);
+        var imageUrl = safePopupImageUrl(cfg.announcementPopupImageUrl);
+        var title = $.trim(cfg.announcementPopupTitle || '');
+        var message = $.trim(cfg.announcementPopupMessage || '');
+        var btnText = $.trim(cfg.announcementPopupButtonText || '');
+        var btnUrl = safeUrl(cfg.announcementPopupButtonUrl);
+
+        if (!enabled || (!imageUrl && !title && !message)) {
+            closeAnnouncementPopup(false);
+            return;
+        }
+
+        var sig = [imageUrl, title, message, btnText, btnUrl].join('|');
+        activePopupSignature = sig;
+        try {
+            if (window.sessionStorage.getItem('uec_popup_dismissed') === sig) {
+                return;
+            }
+        } catch (_e) {}
+
+        var $backdrop = $('#uecAnnouncementPopupBackdrop');
+        if (!$backdrop.length) {
+            $backdrop = $(
+                '<div id="uecAnnouncementPopupBackdrop" class="uec-popup-backdrop" role="dialog" aria-modal="true" aria-labelledby="uecPopupTitle">' +
+                    '<div class="uec-popup-modal">' +
+                        '<button type="button" id="uecPopupCloseBtn" class="uec-popup-close" aria-label="Close announcement">&times;</button>' +
+                        '<div id="uecPopupMedia" class="uec-popup-media"></div>' +
+                        '<div id="uecPopupBody" class="uec-popup-body"></div>' +
+                    '</div>' +
+                '</div>'
+            );
+            $('body').append($backdrop);
+            $backdrop.on('click', function (e) {
+                if (e.target === this) {
+                    closeAnnouncementPopup(true);
+                }
+            });
+            $backdrop.on('click', '#uecPopupCloseBtn, #uecPopupDismissBtn', function () {
+                closeAnnouncementPopup(true);
+            });
+            $backdrop.on('click', '#uecPopupCtaBtn', function () {
+                closeAnnouncementPopup(true);
+            });
+            if (!popupEscBound) {
+                popupEscBound = true;
+                $(document).on('keydown.uecPopup', function (e) {
+                    if (e.key === 'Escape' && $('#uecAnnouncementPopupBackdrop').hasClass('is-open')) {
+                        closeAnnouncementPopup(true);
+                    }
+                });
+            }
+        }
+
+        var $media = $('#uecPopupMedia').empty();
+        if (imageUrl) {
+            var $img = $('<img>').attr({
+                src: imageUrl,
+                alt: title || 'UEC Announcement'
+            }).on('error', function () {
+                $media.hide();
+            });
+            $media.append($img).show();
+        } else {
+            $media.hide();
+        }
+
+        var $body = $('#uecPopupBody').empty();
+        var hasCta = Boolean(btnText && btnUrl && btnUrl !== '#');
+        if (title || message || hasCta) {
+            $body.append($('<span class="uec-popup-kicker">Announcement</span>'));
+            if (title) {
+                $body.append($('<h3 id="uecPopupTitle"></h3>').text(title));
+            }
+            if (message) {
+                $body.append($('<p></p>').text(message));
+            }
+            var $actions = $('<div class="uec-popup-actions"></div>');
+            $actions.append($('<button type="button" id="uecPopupDismissBtn" class="uec-popup-dismiss-btn">Dismiss</button>'));
+            if (hasCta) {
+                var $cta = $('<a id="uecPopupCtaBtn" class="btn_1"></a>').attr('href', btnUrl).text(btnText);
+                if (/^https?:\/\//i.test(btnUrl)) {
+                    $cta.attr({ target: '_blank', rel: 'noopener noreferrer' });
+                }
+                $actions.append($cta);
+            }
+            $body.append($actions).show();
+        } else {
+            $body.hide();
+        }
+
+        $backdrop.addClass('is-open');
+    }
+
     var latestSiteSettings = {};
 
     function applySiteSettings(cfg) {
@@ -20,6 +167,7 @@
         }
         latestSiteSettings = cfg;
 
+        bindAnnouncementResizeSync();
         if (cfg.announcement) {
             if (!$('#uecAnnouncementBar').length) {
                 $('body').prepend($('<div id="uecAnnouncementBar" class="uec-announcement-bar"></div>'));
@@ -28,6 +176,8 @@
         } else {
             $('#uecAnnouncementBar').hide();
         }
+        syncAnnouncementNavbarOffset();
+        renderAnnouncementPopup(cfg);
 
         $('[data-uec-text]').each(function () {
             var key = $(this).attr('data-uec-text');

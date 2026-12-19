@@ -526,11 +526,49 @@ $(document).ready(function () {
             });
         }
 
+        function updatePopupThumbPreview(rawUrl) {
+            var val = $.trim(rawUrl || '');
+            var $img = $('#cfgPopupThumbImg');
+            var $empty = $('#cfgPopupThumbEmpty');
+            if (!val || !(/^(https?:\/\/|\/)/i.test(val) || /^[a-z0-9._/-]+\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(val))) {
+                $img.hide().attr('src', '');
+                $empty.text(val ? 'Invalid image URL' : 'Paste an image URL to preview').show();
+                return;
+            }
+            $img.off('load error').on('load', function () {
+                $img.show();
+                $empty.hide();
+            }).on('error', function () {
+                $img.hide();
+                $empty.text('Could not load image preview').show();
+            }).attr('src', val);
+        }
+
+        function getPopupSettingsPayload() {
+            return {
+                announcementPopupEnabled: $('#cfgPopupEnabled').is(':checked'),
+                announcementPopupImageUrl: $.trim($('#cfgPopupImageUrl').val()),
+                announcementPopupTitle: $.trim($('#cfgPopupTitle').val()),
+                announcementPopupMessage: $.trim($('#cfgPopupMessage').val()),
+                announcementPopupButtonText: $.trim($('#cfgPopupButtonText').val()),
+                announcementPopupButtonUrl: $.trim($('#cfgPopupButtonUrl').val())
+            };
+        }
+
         function populateSettingsForm(cfg) {
             cfg = cfg || {};
             var enabled = cfg.chatEnabled !== false;
+            var popupOn = Boolean(cfg.announcementPopupEnabled);
             $('#cfgAnnouncement').val(cfg.announcement || '');
             $('#uecQuickAnnouncementInput').val(cfg.announcement || '');
+            $('#cfgPopupEnabled').prop('checked', popupOn);
+            $('#cfgPopupBadge').toggleClass('is-on', popupOn).toggleClass('is-off', !popupOn).text(popupOn ? 'ON' : 'OFF');
+            $('#cfgPopupImageUrl').val(cfg.announcementPopupImageUrl || '');
+            $('#cfgPopupTitle').val(cfg.announcementPopupTitle || '');
+            $('#cfgPopupMessage').val(cfg.announcementPopupMessage || '');
+            $('#cfgPopupButtonText').val(cfg.announcementPopupButtonText || '');
+            $('#cfgPopupButtonUrl').val(cfg.announcementPopupButtonUrl || '');
+            updatePopupThumbPreview(cfg.announcementPopupImageUrl || '');
             $('#cfgChatEnabled').prop('checked', enabled);
             $('#uecQuickChatSwitch').prop('checked', enabled);
             $('#cfgHeroTagline').val(cfg.heroTagline || '');
@@ -1475,7 +1513,7 @@ $(document).ready(function () {
             e.preventDefault();
             var $saveBtn = $('#uecSaveSiteBtn');
             $saveBtn.prop('disabled', true).text('Saving...');
-            var payload = {
+            var payload = $.extend({
                 announcement: $.trim($('#cfgAnnouncement').val()),
                 chatEnabled: $('#cfgChatEnabled').is(':checked'),
                 heroTagline: $.trim($('#cfgHeroTagline').val()),
@@ -1513,7 +1551,7 @@ $(document).ready(function () {
                         enabled: v.enabled !== false
                     };
                 })
-            };
+            }, getPopupSettingsPayload());
             window.UECAuth.apiFetch('/api/admin/settings', {
                 method: 'PUT',
                 body: JSON.stringify(payload)
@@ -2543,6 +2581,77 @@ $(document).ready(function () {
             renderBroadcastArchivesEditor();
         });
         $('#bcSaveBtn').on('click', saveBroadcastSettings);
+        $('#cfgPopupEnabled').on('change', function () {
+            var on = $(this).is(':checked');
+            $('#cfgPopupBadge').toggleClass('is-on', on).toggleClass('is-off', !on).text(on ? 'ON' : 'OFF');
+        });
+        $('#cfgPopupImageUrl').on('input', function () {
+            updatePopupThumbPreview($(this).val());
+        });
+        $('#cfgSavePopupBtn').on('click', function () {
+            var payload = getPopupSettingsPayload();
+            if (payload.announcementPopupEnabled && !payload.announcementPopupImageUrl && !payload.announcementPopupTitle && !payload.announcementPopupMessage) {
+                notify('Add an Image URL, Title, or Message before enabling the pop-up.');
+                $('#cfgPopupImageUrl').trigger('focus');
+                return;
+            }
+            var $btn = $(this).prop('disabled', true).text('Saving...');
+            window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            }).then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Could not save pop-up settings.');
+                    }
+                    return body;
+                });
+            }).then(function () {
+                notify(payload.announcementPopupEnabled ? 'Pop-up announcement saved and enabled.' : 'Pop-up announcement saved (OFF).');
+                loadOverview();
+            }).catch(function (err) {
+                notify((err && err.message) || 'Could not save pop-up announcement.');
+            }).finally(function () {
+                $btn.prop('disabled', false).text('Save Popup');
+            });
+        });
+        function closeAdminPopupPreview() {
+            $('#uecAdminPopupPreviewBackdrop').removeClass('is-open');
+        }
+        $('#cfgPopupPreviewBtn').on('click', function () {
+            var data = getPopupSettingsPayload();
+            var $media = $('#uecAdminPopupPreviewMedia').empty().hide();
+            if (data.announcementPopupImageUrl && (/^(https?:\/\/|\/)/i.test(data.announcementPopupImageUrl) || /^[a-z0-9._/-]+\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(data.announcementPopupImageUrl))) {
+                $media.append($('<img>').attr({ src: data.announcementPopupImageUrl, alt: data.announcementPopupTitle || 'Popup preview' }).on('error', function () {
+                    $media.hide();
+                })).show();
+            }
+            var $body = $('#uecAdminPopupPreviewBody').empty();
+            if (data.announcementPopupTitle || data.announcementPopupMessage || data.announcementPopupButtonText) {
+                if (data.announcementPopupTitle) {
+                    $body.append($('<h4></h4>').text(data.announcementPopupTitle));
+                }
+                if (data.announcementPopupMessage) {
+                    $body.append($('<p></p>').text(data.announcementPopupMessage));
+                }
+                if (data.announcementPopupButtonText) {
+                    $body.append($('<div class="mt-3"></div>').append($('<span class="uec-admin-btn uec-admin-btn-primary"></span>').text(data.announcementPopupButtonText)));
+                }
+                $body.show();
+            } else if (!$media.is(':visible')) {
+                $body.append($('<p class="uec-admin-muted mb-0">Add an Image URL, Title, or Message to preview the announcement pop-up.</p>')).show();
+            } else {
+                $body.hide();
+            }
+            $('#uecAdminPopupPreviewBackdrop').addClass('is-open');
+        });
+        $('#uecAdminPopupPreviewBackdrop').on('click', function (e) {
+            if (e.target === this) {
+                closeAdminPopupPreview();
+            }
+        });
+        $('#uecAdminPopupPreviewCloseBtn, #uecAdminPopupPreviewOkBtn').on('click', closeAdminPopupPreview);
+
         $('#cfgUpiScannerEnabled').on('change', function () {
             var on = $(this).is(':checked');
             $('#cfgUpiBadge').toggleClass('is-on', on).toggleClass('is-off', !on).text(on ? 'ON' : 'OFF');

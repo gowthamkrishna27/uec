@@ -167,6 +167,12 @@ class SiteSettingsUpdateRequest(BaseModel):
     youtubeUrl: Optional[str] = None
     chatEnabled: Optional[bool] = None
     announcement: Optional[str] = None
+    announcementPopupEnabled: Optional[bool] = None
+    announcementPopupTitle: Optional[str] = None
+    announcementPopupMessage: Optional[str] = None
+    announcementPopupImageUrl: Optional[str] = None
+    announcementPopupButtonText: Optional[str] = None
+    announcementPopupButtonUrl: Optional[str] = None
     discordServerId: Optional[str] = None
     socialLinks: Optional[List[SocialLinkPayload]] = None
     videoHighlights: Optional[List[VideoHighlightPayload]] = None
@@ -1256,6 +1262,37 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         }
         if "discordServerId" in raw_updates:
             raw_updates["discordServerId"] = re.sub(r"[^0-9]", "", str(raw_updates["discordServerId"] or ""))[:32]
+        if "announcementPopupEnabled" in raw_updates:
+            raw_updates["announcementPopupEnabled"] = bool(raw_updates["announcementPopupEnabled"])
+        if "announcementPopupTitle" in raw_updates:
+            raw_updates["announcementPopupTitle"] = str(raw_updates["announcementPopupTitle"] or "").strip()[:120]
+        if "announcementPopupMessage" in raw_updates:
+            raw_updates["announcementPopupMessage"] = str(raw_updates["announcementPopupMessage"] or "").strip()[:600]
+        if "announcementPopupButtonText" in raw_updates:
+            raw_updates["announcementPopupButtonText"] = str(raw_updates["announcementPopupButtonText"] or "").strip()[:50]
+        if "announcementPopupImageUrl" in raw_updates:
+            popup_img = str(raw_updates["announcementPopupImageUrl"] or "").strip()[:500]
+            if popup_img and not (
+                popup_img.lower().startswith(("https://", "http://", "/"))
+                or re.match(r"^[a-z0-9._/-]+\.(png|jpe?g|webp|gif|svg)(\?.*)?$", popup_img, re.IGNORECASE)
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Popup image URL must start with https://, http://, or /.",
+                )
+            raw_updates["announcementPopupImageUrl"] = popup_img
+        if "announcementPopupButtonUrl" in raw_updates:
+            popup_btn_url = str(raw_updates["announcementPopupButtonUrl"] or "").strip()[:500]
+            if popup_btn_url and not (
+                popup_btn_url == "#"
+                or popup_btn_url.lower().startswith(("https://", "http://", "/"))
+                or re.match(r"^[a-z0-9._-]+\.html([#?].*)?$", popup_btn_url, re.IGNORECASE)
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Popup button link must start with https://, http://, /, or be a .html page.",
+                )
+            raw_updates["announcementPopupButtonUrl"] = popup_btn_url
         if "broadcastOverlayKey" in raw_updates:
             raw_updates["broadcastOverlayKey"] = (str(raw_updates["broadcastOverlayKey"] or "default").strip()[:64]) or "default"
         if "upiId" in raw_updates:

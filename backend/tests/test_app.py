@@ -651,6 +651,32 @@ async def test_site_data_cache_headers_and_invalidation(tmp_path: Path, monkeypa
         assert site_res2.status_code == 200
         assert site_res2.json()["settings"]["announcement"] == "Fast Mode Active"
 
+        bad_popup = await client.put(
+            "/api/admin/settings",
+            json={"announcementPopupEnabled": True, "announcementPopupImageUrl": "javascript:alert(1)"},
+        )
+        assert bad_popup.status_code == 422
+
+        popup_res = await client.put(
+            "/api/admin/settings",
+            json={
+                "announcementPopupEnabled": True,
+                "announcementPopupTitle": "Campus Finals",
+                "announcementPopupMessage": "Registrations close Friday.",
+                "announcementPopupImageUrl": "https://cdn.example.com/finals.png",
+                "announcementPopupButtonText": "Register Now",
+                "announcementPopupButtonUrl": "tournaments.html",
+            },
+        )
+        assert popup_res.status_code == 200
+        site_res3 = await client.get("/api/site-data")
+        assert site_res3.status_code == 200
+        popup_cfg = site_res3.json()["settings"]
+        assert popup_cfg["announcementPopupEnabled"] is True
+        assert popup_cfg["announcementPopupImageUrl"] == "https://cdn.example.com/finals.png"
+        assert popup_cfg["announcementPopupTitle"] == "Campus Finals"
+        assert popup_cfg["announcementPopupButtonUrl"] == "tournaments.html"
+
 
 @pytest.mark.asyncio
 async def test_room_credentials_schedule_whatsapp_and_post_release_verification(

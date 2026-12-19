@@ -271,6 +271,60 @@
                         </div>
                     </div>
 
+                    <div class="uec-admin-panel mb-4">
+                        <div class="uec-admin-panel-head flex-wrap">
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                <h4 class="mb-0">Pop-up Announcement (Image Modal)</h4>
+                                <label class="uec-ov-master-wrap" title="Show pop-up modal to visitors on public pages">
+                                    <input type="checkbox" id="cfgPopupEnabled">
+                                    <span class="uec-ov-switch-track"></span>
+                                    <span id="cfgPopupBadge" class="uec-ov-master-badge is-off">OFF</span>
+                                </label>
+                            </div>
+                            <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                <button type="button" id="cfgPopupPreviewBtn" class="uec-admin-btn">
+                                    <i class="fas fa-eye mr-1"></i>Preview
+                                </button>
+                                <button type="button" id="cfgSavePopupBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                    Save Popup
+                                </button>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-lg-8">
+                                <div class="row">
+                                    <div class="col-md-12 mb-3">
+                                        <label class="uec-admin-label">Popup Image URL (poster, flyer, or banner)</label>
+                                        <input type="text" id="cfgPopupImageUrl" class="uec-admin-input" placeholder="https://example.com/poster.jpg or /img/banner.png">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">Popup Title (optional)</label>
+                                        <input type="text" id="cfgPopupTitle" class="uec-admin-input" placeholder="e.g. BGMI Campus Cup Open">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="uec-admin-label">Button Label (optional)</label>
+                                        <input type="text" id="cfgPopupButtonText" class="uec-admin-input" placeholder="e.g. Register Now">
+                                    </div>
+                                    <div class="col-md-6 mb-3 mb-md-0">
+                                        <label class="uec-admin-label">Button Link URL (optional)</label>
+                                        <input type="text" id="cfgPopupButtonUrl" class="uec-admin-input" placeholder="tournaments.html or https://...">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="uec-admin-label">Popup Message (optional)</label>
+                                        <input type="text" id="cfgPopupMessage" class="uec-admin-input" placeholder="Short details, date, or prize pool...">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-4 mt-3 mt-lg-0">
+                                <label class="uec-admin-label">Image Preview</label>
+                                <div class="uec-popup-admin-thumb" id="cfgPopupThumbBox">
+                                    <img id="cfgPopupThumbImg" src="" alt="Popup preview" style="display: none;">
+                                    <span id="cfgPopupThumbEmpty" class="uec-admin-muted">Paste an image URL to preview</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="row">
                         <div class="col-lg-7 mb-4">
                             <div class="uec-admin-panel h-100">
@@ -1022,6 +1076,28 @@
                 <div class="uec-reg-actions">
                     <button type="button" id="uecConfirmCancelBtn" class="uec-admin-btn">Cancel</button>
                     <button type="button" id="uecConfirmOkBtn" class="uec-admin-btn uec-admin-btn-primary">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Popup Announcement Preview Modal -->
+    <div id="uecAdminPopupPreviewBackdrop" class="uec-reg-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uecAdminPopupPreviewTitle">
+        <div class="uec-reg-modal is-compact" style="max-width: 470px;">
+            <div class="uec-reg-modal-head">
+                <div>
+                    <div class="uec-reg-modal-kicker">PUBLIC PREVIEW</div>
+                    <h3 id="uecAdminPopupPreviewTitle">Announcement Pop-up</h3>
+                </div>
+                <button type="button" class="uec-reg-modal-close" id="uecAdminPopupPreviewCloseBtn" aria-label="Close preview">&times;</button>
+            </div>
+            <div class="uec-reg-modal-body">
+                <div class="uec-popup-admin-preview-card">
+                    <div id="uecAdminPopupPreviewMedia" class="uec-popup-admin-preview-media" style="display: none;"></div>
+                    <div id="uecAdminPopupPreviewBody" class="uec-popup-admin-preview-body"></div>
+                </div>
+                <div class="uec-reg-actions mt-3">
+                    <button type="button" id="uecAdminPopupPreviewOkBtn" class="uec-admin-btn">Close Preview</button>
                 </div>
             </div>
         </div>
