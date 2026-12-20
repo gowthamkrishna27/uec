@@ -31,7 +31,7 @@
     <header class="uec-admin-topbar">
         <div class="uec-admin-brand">
             <button type="button" class="uec-admin-drawer-btn" id="uecAdminSidebarToggle"
-                aria-label="Toggle admin menu">
+                aria-label="Toggle admin menu" aria-expanded="false" aria-controls="uecAdminSidebar">
                 <i class="fas fa-bars"></i>
             </button>
             <a href="index.html" class="uec-admin-brand-link" title="Go to UEC Home">
@@ -48,10 +48,12 @@
                 <span class="uec-theme-toggle-label" id="uecThemeLabel">Light</span>
             </button>
             <span class="uec-admin-user-pill d-none d-md-inline-flex" id="uecAdminEmail">Not signed in</span>
-            <a href="index.html" class="uec-admin-btn">
-                <i class="fas fa-external-link-alt mr-1"></i>Live Site
+            <a href="index.html" class="uec-admin-btn" title="Open Live Site" aria-label="Open Live Site">
+                <i class="fas fa-external-link-alt"></i><span class="uec-top-btn-label">Live Site</span>
             </a>
-            <button type="button" id="uecAdminSignOut" class="uec-admin-btn uec-admin-btn-danger" hidden>Sign Out</button>
+            <button type="button" id="uecAdminSignOut" class="uec-admin-btn uec-admin-btn-danger" title="Sign Out" aria-label="Sign Out" hidden>
+                <i class="fas fa-sign-out-alt"></i><span class="uec-top-btn-label">Sign Out</span>
+            </button>
         </div>
     </header>
 
@@ -198,7 +200,7 @@
 
                             <form id="uecQuickAnnouncementForm" class="uec-quick-announce mb-3">
                                 <label class="uec-admin-label">Instant Site-Wide Announcement Bar</label>
-                                <div class="d-flex" style="gap: 8px;">
+                                <div class="uec-inline-input-row">
                                     <input type="text" id="uecQuickAnnouncementInput" class="uec-admin-input"
                                         placeholder="Type announcement (blank to clear)...">
                                     <button type="submit" class="uec-admin-btn uec-admin-btn-primary">Update</button>
@@ -442,7 +444,7 @@
                                 <input type="text" id="tTitle" class="uec-admin-input" placeholder="UEC Campus Cup #1" required>
                             </div>
                             <div class="row">
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Game</label>
                                     <select id="tGame" class="uec-admin-input">
                                         <option value="BGMI">BGMI</option>
@@ -450,7 +452,7 @@
                                         <option value="BGMI & Free Fire MAX">Both</option>
                                     </select>
                                 </div>
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Status</label>
                                     <select id="tStatus" class="uec-admin-input">
                                         <option value="Open" selected>Open</option>
@@ -461,31 +463,31 @@
                                 </div>
                             </div>
                             <div class="row">
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Timings / Schedule</label>
                                     <input type="text" id="tSchedule" class="uec-admin-input" placeholder="Sat · 7:00 PM IST">
                                 </div>
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Entry Fee</label>
                                     <input type="text" id="tEntryFee" class="uec-admin-input" placeholder="Free or ₹50 / Squad">
                                 </div>
                             </div>
                             <div class="row">
-                                <div class="col-7 mb-3">
+                                <div class="col-12 col-sm-7 mb-3">
                                     <label class="uec-admin-label">Prize Pool</label>
                                     <input type="text" id="tPrize" class="uec-admin-input" placeholder="₹1,000 Pool · Squads">
                                 </div>
-                                <div class="col-5 mb-3">
+                                <div class="col-12 col-sm-5 mb-3">
                                     <label class="uec-admin-label">Max Slots (0 = ∞)</label>
                                     <input type="number" id="tMaxSlots" class="uec-admin-input" min="0" max="500" value="0" placeholder="0">
                                 </div>
                             </div>
                             <div class="row">
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Payment QR URL (optional)</label>
                                     <input type="text" id="tQrCodeUrl" class="uec-admin-input" placeholder="img/qr.png or https://...">
                                 </div>
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">External URL (optional)</label>
                                     <input type="text" id="tRegisterUrl" class="uec-admin-input" placeholder="Leave blank for website form">
                                 </div>
@@ -665,7 +667,7 @@
                                 <input type="text" id="bTitle" class="uec-admin-input" placeholder="BGMI Scrim Schedule & Rules" required>
                             </div>
                             <div class="row">
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Category</label>
                                     <select id="bCategory" class="uec-admin-input">
                                         <option value="BGMI">BGMI</option>
@@ -674,7 +676,7 @@
                                         <option value="Community">Community</option>
                                     </select>
                                 </div>
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Cover Image (optional)</label>
                                     <select id="bImageUrl" class="uec-admin-input">
                                         <option value="">None</option>
@@ -723,11 +725,11 @@
                                 <input type="text" id="tmName" class="uec-admin-input" placeholder="Player IGN or Name" required>
                             </div>
                             <div class="row">
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Role</label>
                                     <input type="text" id="tmRole" class="uec-admin-input" placeholder="Founder / IGL / Lead" required>
                                 </div>
-                                <div class="col-6 mb-3">
+                                <div class="col-12 col-sm-6 mb-3">
                                     <label class="uec-admin-label">Fallback Icon</label>
                                     <select id="tmIcon" class="uec-admin-input">
                                         <option value="fas fa-crown">Crown (Lead)</option>
@@ -892,10 +894,10 @@
                                 </div>
                                 <div class="col-md-7 mb-3">
                                     <label class="uec-admin-label">Main Auto-Sync OBS URL (1920 &times; 1080)</label>
-                                    <div class="d-flex" style="gap: 8px;">
+                                    <div class="uec-inline-input-row">
                                         <input type="text" id="ovObsUrl" class="uec-admin-input" readonly>
-                                        <button type="button" id="ovCopyUrlBtn" class="uec-admin-btn" style="flex-shrink: 0;">Copy</button>
-                                        <a id="ovOpenLink" href="overlay.html" target="_blank" rel="noopener noreferrer" class="uec-admin-btn" style="flex-shrink: 0;">Open</a>
+                                        <button type="button" id="ovCopyUrlBtn" class="uec-admin-btn">Copy</button>
+                                        <a id="ovOpenLink" href="overlay.html" target="_blank" rel="noopener noreferrer" class="uec-admin-btn">Open</a>
                                     </div>
                                 </div>
                             </div>

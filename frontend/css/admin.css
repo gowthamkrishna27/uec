@@ -468,6 +468,28 @@ body.uec-admin-page *::after {
   animation: uecFadeSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.uec-admin-content,
+.uec-admin-sidebar,
+.uec-sheet-table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+.uec-inline-input-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.uec-inline-input-row > .uec-admin-input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.uec-top-btn-label {
+  display: inline;
+}
+
 /* Minimal KPI Cards */
 .uec-admin-stat {
   position: relative;
@@ -545,7 +567,8 @@ body.uec-admin-page *::after {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   padding-bottom: 12px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--adm-border);
@@ -1070,6 +1093,10 @@ body.uec-admin-page *::after {
   border-radius: 8px;
 }
 
+.uec-ov-link-row {
+  flex-wrap: wrap;
+}
+
 .uec-ov-link-name,
 .uec-ov-total {
   color: var(--adm-text);
@@ -1216,16 +1243,285 @@ body.uec-admin-page .uec-auth-toast {
   margin: 0;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1199px) {
+  .uec-admin-sidebar {
+    width: 212px;
+  }
+
+  .uec-admin-content {
+    padding: 20px 20px 36px;
+  }
+
+  .uec-admin-stat {
+    padding: 14px 15px;
+  }
+
+  .uec-admin-stat strong {
+    font-size: 22px;
+  }
+
+  .uec-sheet-url-input {
+    width: 200px;
+  }
+}
+
+@media (max-width: 991px) {
   .uec-admin-topbar {
-    padding: 0 14px;
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .uec-admin-drawer-btn {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    border-color: var(--adm-border);
+    background: var(--adm-surface-2);
+    color: var(--adm-text);
+  }
+
+  .uec-admin-sidebar {
+    position: fixed;
+    top: 56px;
+    bottom: 0;
+    left: 0;
+    width: 264px;
+    max-width: 82vw;
+    z-index: 45;
+    transform: translateX(-104%);
+    box-shadow: var(--adm-shadow-md);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .uec-admin-sidebar.is-open {
+    transform: translateX(0);
   }
 
   .uec-admin-backdrop.is-open {
+    display: block;
+    position: fixed;
+    top: 56px;
+    right: 0;
+    bottom: 0;
+    left: 0;
     background-color: var(--adm-backdrop);
+    backdrop-filter: blur(2px);
+    z-index: 40;
+  }
+
+  .uec-admin-nav-btn {
+    min-height: 40px;
+    padding: 9px 12px;
+  }
+
+  .uec-admin-content {
+    padding: 18px 18px 36px;
+  }
+
+  .uec-sheet-url-input {
+    width: auto;
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .uec-ov-links-list {
+    grid-template-columns: 1fr;
+  }
+
+  .uec-ov-edit-row {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .uec-ov-edit-row .uec-ov-name-inp {
+    flex: 1 1 calc(100% - 44px);
+    min-width: 0;
+  }
+
+  .uec-ov-link-row.is-custom > input,
+  .uec-ov-link-row.is-custom > select {
+    flex: 1 1 135px !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .uec-admin-topbar {
+    padding: 0 12px;
   }
 
   .uec-theme-toggle-label {
     display: none;
+  }
+
+  .uec-admin-content {
+    padding: 14px 12px 32px;
+  }
+
+  .uec-admin-content-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+  }
+
+  .uec-admin-content-head h2 {
+    font-size: 19px;
+  }
+
+  .uec-admin-panel {
+    padding: 15px 14px;
+    border-radius: 10px;
+  }
+
+  .uec-admin-input,
+  .uec-admin-select {
+    font-size: 16px;
+    min-height: 40px;
+    padding: 8px 11px;
+  }
+
+  .uec-ov-edit-row .uec-admin-input,
+  .uec-ov-link-row .uec-admin-input,
+  .uec-sheet-inline-select {
+    font-size: 14px;
+    min-height: 36px;
+  }
+
+  .uec-admin-btn {
+    min-height: 36px;
+    padding: 7px 12px;
+  }
+
+  .uec-admin-quick-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .uec-admin-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .uec-admin-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .uec-admin-row-actions .uec-admin-select {
+    flex: 1 1 120px;
+    width: auto !important;
+  }
+
+  .uec-admin-row-item {
+    flex-wrap: wrap;
+  }
+
+  .uec-sheet-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .uec-sheet-bar-left,
+  .uec-sheet-bar-right {
+    width: 100%;
+  }
+
+  .uec-sheet-url-group {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .uec-sheet-toolbar {
+    gap: 8px;
+  }
+
+  .uec-sheet-filter,
+  .uec-sheet-search {
+    flex: 1 1 100%;
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  .uec-sheet-view-switch {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .uec-sheet-view-btn {
+    min-height: 36px;
+  }
+
+  .uec-sheet-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .uec-sheet-footer > div {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  #uecSendApprovalMailsBtn {
+    flex: 1 1 auto;
+  }
+
+  body.uec-admin-page .uec-reg-modal-backdrop {
+    padding: 10px;
+  }
+
+  body.uec-admin-page .uec-reg-modal {
+    width: 100%;
+    max-width: calc(100vw - 20px) !important;
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+
+  body.uec-admin-page .uec-reg-actions {
+    flex-wrap: wrap;
+  }
+
+  body.uec-admin-page .uec-reg-actions .uec-admin-btn {
+    flex: 1 1 120px;
+  }
+
+  .uec-popup-admin-thumb {
+    height: 180px;
+  }
+}
+
+@media (max-width: 479px) {
+  .uec-admin-topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .uec-admin-brand-sub {
+    display: none;
+  }
+
+  .uec-admin-brand-title {
+    font-size: 13px;
+  }
+
+  .uec-top-btn-label {
+    display: none;
+  }
+
+  .uec-admin-topbar .uec-admin-btn,
+  .uec-theme-toggle {
+    padding: 0 10px;
+    height: 36px;
+    min-height: 36px;
+  }
+
+  .uec-admin-gate-card {
+    padding: 26px 18px;
   }
 }

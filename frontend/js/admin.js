@@ -181,6 +181,13 @@ $(document).ready(function () {
             return new Date(ts).toLocaleDateString();
         }
 
+        function setSidebarOpen(open) {
+            var next = Boolean(open);
+            $sidebar.toggleClass('is-open', next);
+            $backdrop.toggleClass('is-open', next);
+            $('#uecAdminSidebarToggle').attr('aria-expanded', next ? 'true' : 'false');
+        }
+
         function switchTab(tabKey) {
             var meta = TAB_META[tabKey];
             if (!meta) {
@@ -192,8 +199,7 @@ $(document).ready(function () {
             $('#tab-' + tabKey).addClass('is-active');
             $sectionTitle.text(meta.title);
             $sectionSub.text(meta.sub);
-            $sidebar.removeClass('is-open');
-            $backdrop.removeClass('is-open');
+            setSidebarOpen(false);
         }
 
         $('.uec-admin-nav-btn').on('click', function () {
@@ -205,13 +211,23 @@ $(document).ready(function () {
         });
 
         $('#uecAdminSidebarToggle').on('click', function () {
-            $sidebar.toggleClass('is-open');
-            $backdrop.toggleClass('is-open');
+            setSidebarOpen(!$sidebar.hasClass('is-open'));
         });
 
         $backdrop.on('click', function () {
-            $sidebar.removeClass('is-open');
-            $backdrop.removeClass('is-open');
+            setSidebarOpen(false);
+        });
+
+        $(document).on('keydown.uecSidebar', function (e) {
+            if (e.key === 'Escape' && $sidebar.hasClass('is-open')) {
+                setSidebarOpen(false);
+            }
+        });
+
+        $(window).on('resize.uecSidebar', function () {
+            if (window.innerWidth > 991 && $sidebar.hasClass('is-open')) {
+                setSidebarOpen(false);
+            }
         });
 
         function updateHeroPreview() {
