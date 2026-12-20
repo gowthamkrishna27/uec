@@ -77,6 +77,10 @@
             <button type="button" class="uec-admin-nav-btn" data-tab="site">
                 <i class="fas fa-sliders-h"></i><span>Site &amp; Social</span>
             </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="popup">
+                <i class="fas fa-bullhorn"></i><span>Popup &amp; Banner</span>
+                <span class="uec-nav-count" id="uecNavBadgePopup">OFF</span>
+            </button>
 
             <div class="uec-admin-nav-group mt-3">CONTENT</div>
             <button type="button" class="uec-admin-nav-btn" data-tab="tournaments">
@@ -96,6 +100,16 @@
                 <span class="uec-nav-count" id="uecNavCountTeam">0</span>
             </button>
 
+            <div class="uec-admin-nav-group mt-3">OPERATIONS</div>
+            <button type="button" class="uec-admin-nav-btn" data-tab="payments">
+                <i class="fas fa-qrcode"></i><span>Payments &amp; UPI</span>
+                <span class="uec-nav-count" id="uecNavBadgeUpi">OFF</span>
+            </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="comms">
+                <i class="fas fa-envelope-open-text"></i><span>Mail &amp; Rooms</span>
+                <span class="uec-nav-count" id="uecNavCountRooms">0</span>
+            </button>
+
             <div class="uec-admin-nav-group mt-3">BROADCAST</div>
             <button type="button" class="uec-admin-nav-btn" data-tab="broadcast">
                 <i class="fas fa-tv"></i><span>Live Broadcast</span>
@@ -108,6 +122,10 @@
             <button type="button" class="uec-admin-nav-btn" data-tab="moderation">
                 <i class="fas fa-shield-alt"></i><span>Members &amp; Chat</span>
                 <span class="uec-nav-count" id="uecNavCountChat">0</span>
+            </button>
+            <button type="button" class="uec-admin-nav-btn" data-tab="newsletter">
+                <i class="fas fa-paper-plane"></i><span>Newsletter</span>
+                <span class="uec-nav-count" id="uecNavCountNewsletter">0</span>
             </button>
 
             <div class="uec-admin-sidebar-footer">
@@ -209,9 +227,11 @@
 
                             <div class="uec-admin-quick-grid">
                                 <button type="button" class="uec-admin-btn" data-jump-tab="tournaments">+ Add Tournament</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="popup">+ Popup Banner</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="payments">Payments &amp; UPI</button>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="comms">Mail &amp; Rooms</button>
                                 <button type="button" class="uec-admin-btn" data-jump-tab="blog">+ Publish Post</button>
                                 <button type="button" class="uec-admin-btn" data-jump-tab="team">+ Core Team</button>
-                                <button type="button" class="uec-admin-btn" data-jump-tab="site">Edit Site Copy</button>
                             </div>
                         </div>
                     </div>
@@ -269,60 +289,6 @@
                             <div class="col-md-5">
                                 <label class="uec-admin-label">Operating Address in India (Razorpay KYC)</label>
                                 <input type="text" id="cfgBusinessAddress" class="uec-admin-input" placeholder="Street, City, State, PIN Code, India">
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="uec-admin-panel mb-4">
-                        <div class="uec-admin-panel-head flex-wrap">
-                            <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
-                                <h4 class="mb-0">Pop-up Announcement (Image Modal)</h4>
-                                <label class="uec-ov-master-wrap" title="Show pop-up modal to visitors on public pages">
-                                    <input type="checkbox" id="cfgPopupEnabled">
-                                    <span class="uec-ov-switch-track"></span>
-                                    <span id="cfgPopupBadge" class="uec-ov-master-badge is-off">OFF</span>
-                                </label>
-                            </div>
-                            <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                                <button type="button" id="cfgPopupPreviewBtn" class="uec-admin-btn">
-                                    <i class="fas fa-eye mr-1"></i>Preview
-                                </button>
-                                <button type="button" id="cfgSavePopupBtn" class="uec-admin-btn uec-admin-btn-primary">
-                                    Save Popup
-                                </button>
-                            </div>
-                        </div>
-                        <div class="row">
-                            <div class="col-lg-8">
-                                <div class="row">
-                                    <div class="col-md-12 mb-3">
-                                        <label class="uec-admin-label">Popup Image URL (poster, flyer, or banner)</label>
-                                        <input type="text" id="cfgPopupImageUrl" class="uec-admin-input" placeholder="https://example.com/poster.jpg or /img/banner.png">
-                                    </div>
-                                    <div class="col-md-6 mb-3">
-                                        <label class="uec-admin-label">Popup Title (optional)</label>
-                                        <input type="text" id="cfgPopupTitle" class="uec-admin-input" placeholder="e.g. BGMI Campus Cup Open">
-                                    </div>
-                                    <div class="col-md-6 mb-3">
-                                        <label class="uec-admin-label">Button Label (optional)</label>
-                                        <input type="text" id="cfgPopupButtonText" class="uec-admin-input" placeholder="e.g. Register Now">
-                                    </div>
-                                    <div class="col-md-6 mb-3 mb-md-0">
-                                        <label class="uec-admin-label">Button Link URL (optional)</label>
-                                        <input type="text" id="cfgPopupButtonUrl" class="uec-admin-input" placeholder="tournaments.html or https://...">
-                                    </div>
-                                    <div class="col-md-6">
-                                        <label class="uec-admin-label">Popup Message (optional)</label>
-                                        <input type="text" id="cfgPopupMessage" class="uec-admin-input" placeholder="Short details, date, or prize pool...">
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-lg-4 mt-3 mt-lg-0">
-                                <label class="uec-admin-label">Image Preview</label>
-                                <div class="uec-popup-admin-thumb" id="cfgPopupThumbBox">
-                                    <img id="cfgPopupThumbImg" src="" alt="Popup preview" style="display: none;">
-                                    <span id="cfgPopupThumbEmpty" class="uec-admin-muted">Paste an image URL to preview</span>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -418,17 +384,78 @@
                                 </div>
                                 <div id="cfgVideosList" class="uec-ov-links-list mb-0" style="grid-template-columns: 1fr;"></div>
                             </div>
-
-                            <div class="uec-admin-panel mt-4">
-                                <div class="uec-admin-panel-head">
-                                    <h4>Newsletter Subscribers (<span id="uecNewsletterCount">0</span>)</h4>
-                                    <button type="button" id="uecCopyNewsletterBtn" class="uec-admin-btn" style="padding: 4px 10px; font-size: 12px;">Copy Emails</button>
-                                </div>
-                                <div id="uecNewsletterList" class="uec-admin-list" style="max-height: 220px; overflow-y: auto;"></div>
-                            </div>
                         </div>
                     </div>
                 </form>
+            </section>
+
+            <!-- Tab: Popup & Announcement Banner -->
+            <section class="uec-admin-tab" id="tab-popup">
+                <form id="popupQuickBannerForm" class="uec-admin-panel mb-4">
+                    <div class="uec-admin-panel-head">
+                        <h4>Top Site-Wide Announcement Bar</h4>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <button type="button" id="popupClearBannerBtn" class="uec-admin-btn">Clear</button>
+                            <button type="submit" id="popupSaveBannerBtn" class="uec-admin-btn uec-admin-btn-primary">Update Bar</button>
+                        </div>
+                    </div>
+                    <label class="uec-admin-label" for="popupBannerInput">Banner Message (displayed cleanly above navbar; blank hides it)</label>
+                    <input type="text" id="popupBannerInput" class="uec-admin-input" placeholder="e.g. BGMI Scrims Friday 7 PM IST · Registrations Open">
+                </form>
+
+                <div class="uec-admin-panel">
+                    <div class="uec-admin-panel-head flex-wrap">
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                            <h4 class="mb-0">Pop-up Announcement (Image Modal)</h4>
+                            <label class="uec-ov-master-wrap" title="Show pop-up modal to visitors on public pages">
+                                <input type="checkbox" id="cfgPopupEnabled">
+                                <span class="uec-ov-switch-track"></span>
+                                <span id="cfgPopupBadge" class="uec-ov-master-badge is-off">OFF</span>
+                            </label>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <button type="button" id="cfgPopupPreviewBtn" class="uec-admin-btn">
+                                <i class="fas fa-eye mr-1"></i>Preview
+                            </button>
+                            <button type="button" id="cfgSavePopupBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                Save Popup
+                            </button>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-lg-8">
+                            <div class="row">
+                                <div class="col-md-12 mb-3">
+                                    <label class="uec-admin-label">Popup Image URL (poster, flyer, or banner)</label>
+                                    <input type="text" id="cfgPopupImageUrl" class="uec-admin-input" placeholder="https://example.com/poster.jpg or /img/banner.png">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="uec-admin-label">Popup Title (optional)</label>
+                                    <input type="text" id="cfgPopupTitle" class="uec-admin-input" placeholder="e.g. BGMI Campus Cup Open">
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="uec-admin-label">Button Label (optional)</label>
+                                    <input type="text" id="cfgPopupButtonText" class="uec-admin-input" placeholder="e.g. Register Now">
+                                </div>
+                                <div class="col-md-6 mb-3 mb-md-0">
+                                    <label class="uec-admin-label">Button Link URL (optional)</label>
+                                    <input type="text" id="cfgPopupButtonUrl" class="uec-admin-input" placeholder="tournaments.html or https://...">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="uec-admin-label">Popup Message (optional)</label>
+                                    <input type="text" id="cfgPopupMessage" class="uec-admin-input" placeholder="Short details, date, or prize pool...">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-lg-4 mt-3 mt-lg-0">
+                            <label class="uec-admin-label">Image Preview</label>
+                            <div class="uec-popup-admin-thumb" id="cfgPopupThumbBox">
+                                <img id="cfgPopupThumbImg" src="" alt="Popup preview" style="display: none;">
+                                <span id="cfgPopupThumbEmpty" class="uec-admin-muted">Paste an image URL to preview</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </section>
 
             <!-- Tab: Tournaments -->
@@ -497,35 +524,6 @@
                     </div>
 
                     <div class="col-lg-7 mb-4">
-                        <div class="uec-admin-panel mb-4">
-                            <div class="uec-admin-panel-head flex-wrap">
-                                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
-                                    <h4 class="mb-0">Temporary UPI Payment Scanner</h4>
-                                    <label class="uec-ov-master-wrap" title="Use dynamic UPI QR instead of Razorpay">
-                                        <input type="checkbox" id="cfgUpiScannerEnabled">
-                                        <span class="uec-ov-switch-track"></span>
-                                        <span id="cfgUpiBadge" class="uec-ov-master-badge is-off">OFF</span>
-                                    </label>
-                                </div>
-                                <button type="button" id="cfgSaveUpiBtn" class="uec-admin-btn uec-admin-btn-primary">
-                                    Save UPI Scanner
-                                </button>
-                            </div>
-                            <div class="row">
-                                <div class="col-sm-6 mb-2">
-                                    <label class="uec-admin-label">Your UPI ID (PA)</label>
-                                    <input type="text" id="cfgUpiId" class="uec-admin-input" placeholder="e.g. uniteesports@okicici">
-                                </div>
-                                <div class="col-sm-6 mb-2">
-                                    <label class="uec-admin-label">Payee Display Name (PN)</label>
-                                    <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
-                                </div>
-                            </div>
-                            <p class="mb-0 mt-1 uec-admin-muted">
-                                Used as fallback when Razorpay env credentials are unavailable or null. Whenever Razorpay env keys are configured, Razorpay checkout is used automatically.
-                            </p>
-                        </div>
-
                         <div class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
                                 <h4>Published Tournaments</h4>
@@ -1012,6 +1010,116 @@
                             </p>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Tab: Payments & UPI -->
+            <section class="uec-admin-tab" id="tab-payments">
+                <div class="uec-admin-panel mb-4">
+                    <div class="uec-admin-panel-head flex-wrap">
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                            <h4 class="mb-0">Temporary UPI Payment Scanner</h4>
+                            <label class="uec-ov-master-wrap" title="Use dynamic UPI QR instead of Razorpay">
+                                <input type="checkbox" id="cfgUpiScannerEnabled">
+                                <span class="uec-ov-switch-track"></span>
+                                <span id="cfgUpiBadge" class="uec-ov-master-badge is-off">OFF</span>
+                            </label>
+                        </div>
+                        <button type="button" id="cfgSaveUpiBtn" class="uec-admin-btn uec-admin-btn-primary">
+                            Save UPI Scanner
+                        </button>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6 mb-2">
+                            <label class="uec-admin-label">Your UPI ID (PA)</label>
+                            <input type="text" id="cfgUpiId" class="uec-admin-input" placeholder="e.g. uniteesports@okicici">
+                        </div>
+                        <div class="col-sm-6 mb-2">
+                            <label class="uec-admin-label">Payee Display Name (PN)</label>
+                            <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
+                        </div>
+                    </div>
+                    <p class="mb-0 mt-1 uec-admin-muted">
+                        Used as fallback when Razorpay env credentials are unavailable or null. Whenever Razorpay env keys are configured, Razorpay checkout is used automatically.
+                    </p>
+                </div>
+
+                <div class="uec-admin-panel">
+                    <div class="uec-admin-panel-head">
+                        <h4>Payment Verification Ledger</h4>
+                        <span class="uec-admin-muted" id="uecPaymentsSummary">0 paid · 0 pending review</span>
+                    </div>
+                    <div class="uec-sheet-toolbar">
+                        <select id="uecPaymentsFilter" class="uec-admin-input uec-sheet-filter">
+                            <option value="">All Payment States</option>
+                            <option value="Pending">Pending Review</option>
+                            <option value="Paid">Verified / Paid</option>
+                            <option value="Free">Free Entry</option>
+                        </select>
+                        <input type="text" id="uecPaymentsSearch" class="uec-admin-input uec-sheet-search" placeholder="Search team, UTR, Razorpay ID, or email...">
+                    </div>
+                    <div id="uecPaymentsList" class="uec-admin-list"></div>
+                </div>
+            </section>
+
+            <!-- Tab: Mail & Rooms -->
+            <section class="uec-admin-tab" id="tab-comms">
+                <div class="row">
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel h-100">
+                            <div class="uec-admin-panel-head">
+                                <h4>Tournament Room Credentials &amp; Auto-Release</h4>
+                                <button type="button" class="uec-admin-btn" data-jump-tab="tournaments">Manage Tournaments</button>
+                            </div>
+                            <div id="uecCommsRoomsList" class="uec-admin-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5 mb-4">
+                        <div class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Bulk Approval Emails</h4>
+                                <span id="uecCommsTransportBadge" class="uec-sheet-sync-pill">Checking...</span>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label" for="uecCommsTournamentSelect">Target Tournament</label>
+                                <select id="uecCommsTournamentSelect" class="uec-admin-input">
+                                    <option value="">All Tournaments</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-check uec-sheet-resend-label">
+                                    <input type="checkbox" id="uecCommsResendCheck">
+                                    <span>Include squads already emailed earlier</span>
+                                </label>
+                            </div>
+                            <p class="uec-admin-muted mb-3" id="uecCommsMailMeta">0 approved squads eligible for email</p>
+                            <button type="button" id="uecCommsSendApprovalBtn" class="uec-admin-btn uec-admin-btn-primary w-100">
+                                <i class="fas fa-paper-plane mr-1"></i>Send Approval Mails
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tab: Newsletter -->
+            <section class="uec-admin-tab" id="tab-newsletter">
+                <div class="uec-admin-panel">
+                    <div class="uec-admin-panel-head">
+                        <h4>Newsletter Subscribers (<span id="uecNewsletterCount">0</span>)</h4>
+                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                            <button type="button" id="uecCopyNewsletterBtn" class="uec-admin-btn">
+                                <i class="fas fa-copy mr-1"></i>Copy Emails
+                            </button>
+                            <button type="button" id="uecExportNewsletterBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                <i class="fas fa-download mr-1"></i>Export CSV
+                            </button>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <input type="text" id="uecNewsletterSearch" class="uec-admin-input" placeholder="Search subscribers by email or signup page...">
+                    </div>
+                    <div id="uecNewsletterList" class="uec-admin-list" style="max-height: 520px;"></div>
                 </div>
             </section>
         </main>

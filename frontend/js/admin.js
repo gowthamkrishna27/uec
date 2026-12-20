@@ -58,6 +58,10 @@ $(document).ready(function () {
                 title: 'Site & Social',
                 sub: 'Edit homepage copy, tournament banners, announcement bar, and social URLs.'
             },
+            popup: {
+                title: 'Popup & Announcement Banner',
+                sub: 'Configure the top announcement bar and public image pop-up modal.'
+            },
             tournaments: {
                 title: 'Tournaments',
                 sub: 'Publish events, toggle registration status, and manage schedules.'
@@ -74,6 +78,14 @@ $(document).ready(function () {
                 title: 'Core Team',
                 sub: 'Manage core members and profile/photo links displayed from the database on the public site.'
             },
+            payments: {
+                title: 'Payments & UPI Scanner',
+                sub: 'Configure fallback UPI QR payment scanner and review squad transaction references.'
+            },
+            comms: {
+                title: 'Mail & Room Credentials',
+                sub: 'Release room IDs/passwords and send bulk approval or room emails by tournament.'
+            },
             overlay: {
                 title: 'Stream Overlay (OBS Studio)',
                 sub: 'Control live 1920×1080 standings, scores, and HUD scenes pushed instantly to OBS.'
@@ -85,6 +97,10 @@ $(document).ready(function () {
             moderation: {
                 title: 'Members & Chat',
                 sub: 'Manage signed-in UEC accounts and moderate #global-chat live.'
+            },
+            newsletter: {
+                title: 'Newsletter Subscribers',
+                sub: 'Search, copy, export CSV, or manage community email signups.'
             }
         };
 
@@ -455,14 +471,28 @@ $(document).ready(function () {
         }
 
         function renderNewsletterSubscribers(list) {
-            newsletterState = Array.isArray(list) ? list : [];
+            if (Array.isArray(list)) {
+                newsletterState = list;
+            }
+            var q = $.trim($('#uecNewsletterSearch').val() || '').toLowerCase();
+            var visible = newsletterState.filter(function (sub) {
+                if (!q) {
+                    return true;
+                }
+                return ((sub.email || '') + ' ' + (sub.source || '')).toLowerCase().indexOf(q) !== -1;
+            });
             $('#uecNewsletterCount').text(newsletterState.length);
+            $('#uecNavCountNewsletter').text(newsletterState.length);
             var $wrap = $('#uecNewsletterList').empty();
             if (!newsletterState.length) {
                 $wrap.append($('<div>').addClass('uec-admin-empty').text('No newsletter signups yet.'));
                 return;
             }
-            newsletterState.forEach(function (sub) {
+            if (!visible.length) {
+                $wrap.append($('<div>').addClass('uec-admin-empty').text('No subscribers match "' + q + '".'));
+                return;
+            }
+            visible.forEach(function (sub) {
                 var $item = $('<div>').addClass('uec-admin-row-item');
                 var $info = $('<div>').addClass('uec-admin-row-main').append(
                     $('<strong>').text(sub.email || ''),
@@ -487,6 +517,217 @@ $(document).ready(function () {
                 $item.append($info, $del);
                 $wrap.append($item);
             });
+        }
+
+        function renderPaymentsLedger() {
+            var $list = $('#uecPaymentsList');
+            if (!$list.length) {
+                return;
+            }
+            $list.empty();
+            var all = (cachedOverview && Array.isArray(cachedOverview.registrations)) ? cachedOverview.registrations : [];
+            var paidCount = 0;
+            var pendingPayCount = 0;
+            all.forEach(function (r) {
+                var ps = (r.paymentStatus || '').toLowerCase();
+                if (ps === 'paid') {
+                    paidCount += 1;
+                } else if (ps !== 'free' && (r.status || 'Pending') !== 'Rejected') {
+                    pendingPayCount += 1;
+                }
+            });
+            $('#uecPaymentsSummary').text(paidCount + ' paid · ' + pendingPayCount + ' pending review');
+
+            var pf = $('#uecPaymentsFilter').val() || '';
+            var q = $.trim($('#uecPaymentsSearch').val() || '').toLowerCase();
+            var filtered = all.filter(function (r) {
+                var ps = r.paymentStatus || 'Pending';
+                if (pf === 'Pending' && (ps === 'Paid' || ps === 'Free')) {
+                    return false;
+                } else if (pf === 'Paid' && ps !== 'Paid') {
+                    return false;
+                } else if (pf === 'Free' && ps !== 'Free') {
+                    return false;
+                }
+                if (q) {
+                    var hay = [r.teamName, r.captainIgn, r.userEmail, r.paymentRef, r.razorpayPaymentId, r.tournamentTitle].join(' ').toLowerCase();
+                    if (hay.indexOf(q) === -1) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+            if (!filtered.length) {
+                $list.append($('<div>').addClass('uec-admin-empty').text('No payment records match this filter.'));
+                return;
+            }
+
+            filtered.forEach(function (reg) {
+                var $row = $('<div>').addClass('uec-admin-row');
+                var $info = $('<div>').addClass('uec-admin-row-info');
+                var refText = reg.razorpayPaymentId || reg.paymentRef || 'No payment reference';
+                var ps = reg.paymentStatus || 'Pending';
+                var st = reg.status || 'Pending';
+                var $head = $('<div>').addClass('d-flex align-items-center flex-wrap').css('gap', '8px').append(
+                    $('<strong>').text(reg.teamName || reg.captainIgn || 'Squad'),
+                    $('<span>').addClass('uec-status-pill ' + (ps === 'Paid' ? 'is-open' : (ps === 'Free' ? 'is-upcoming' : 'is-live'))).text(ps),
+                    $('<span>').addClass('uec-status-pill ' + regStatusPillClass(st)).text(st)
+                );
+                $info.append(
+                    $head,
+                    $('<span>').text((reg.tournamentTitle || 'Tournament') + ' · Ref: ' + refText),
+                    $('<span>').text((reg.captainIgn || '—') + (reg.userEmail ? ' · ' + reg.userEmail : '') + (reg.contact ? ' · ' + reg.contact : ''))
+                );
+                var $actions = $('<div>').addClass('uec-admin-row-actions');
+                if (st !== 'Approved') {
+                    $actions.append(
+                        $('<button>').attr('type', 'button').addClass('uec-admin-btn uec-admin-btn-primary').text('Approve')
+                            .on('click', function () { updateRegistrationStatusInline(reg.id, 'Approved'); })
+                    );
+                }
+                if (st !== 'Rejected') {
+                    $actions.append(
+                        $('<button>').attr('type', 'button').addClass('uec-admin-btn uec-admin-btn-danger').text('Reject')
+                            .on('click', function () { updateRegistrationStatusInline(reg.id, 'Rejected'); })
+                    );
+                }
+                $actions.append(
+                    $('<button>').attr('type', 'button').addClass('uec-admin-btn').text('Open Sheet')
+                        .on('click', function () {
+                            $('#uecRegSearch').val(reg.teamName || reg.captainIgn || '');
+                            renderRegistrations();
+                            switchTab('registrations');
+                        })
+                );
+                $row.append($info, $actions);
+                $list.append($row);
+            });
+        }
+
+        function updateCommsMailSummary() {
+            var all = (cachedOverview && Array.isArray(cachedOverview.registrations)) ? cachedOverview.registrations : [];
+            var tid = $('#uecCommsTournamentSelect').val() || '';
+            var approvedWithEmail = all.filter(function (r) {
+                if (tid && String(r.tournamentId) !== String(tid)) {
+                    return false;
+                }
+                return (r.status || '') === 'Approved' && Boolean($.trim(r.userEmail || ''));
+            }).length;
+            $('#uecCommsMailMeta').text(
+                approvedWithEmail + ' approved squad' + (approvedWithEmail === 1 ? '' : 's') + ' with email addresses ready'
+            );
+            $('#uecCommsSendApprovalBtn').prop('disabled', approvedWithEmail === 0);
+        }
+
+        function renderCommsCenter() {
+            var tournaments = (cachedOverview && Array.isArray(cachedOverview.tournaments)) ? cachedOverview.tournaments : [];
+            var mailEnabled = Boolean(cachedOverview && cachedOverview.mailEnabled);
+            var $badge = $('#uecCommsTransportBadge');
+            if ($badge.length) {
+                $badge
+                    .toggleClass('is-ok', mailEnabled)
+                    .toggleClass('is-error', !mailEnabled)
+                    .text(mailEnabled ? 'Mail Ready' : 'Mail Not Configured');
+            }
+
+            var $sel = $('#uecCommsTournamentSelect');
+            if ($sel.length) {
+                var prev = $sel.val() || '';
+                $sel.empty().append($('<option>').val('').text('All Tournaments'));
+                tournaments.forEach(function (t) {
+                    $sel.append($('<option>').val(String(t.id)).text(t.title + ' (' + Number(t.eligibleCount || 0) + ' approved)'));
+                });
+                if (prev) {
+                    $sel.val(prev);
+                }
+            }
+
+            var setCount = 0;
+            var $rooms = $('#uecCommsRoomsList');
+            if ($rooms.length) {
+                $rooms.empty();
+                if (!tournaments.length) {
+                    $rooms.append($('<div>').addClass('uec-admin-empty').text('No tournaments created yet.'));
+                } else {
+                    tournaments.forEach(function (t) {
+                        if (t.hasRoomCredentials) {
+                            setCount += 1;
+                        }
+                        var $row = $('<div>').addClass('uec-admin-row');
+                        var $info = $('<div>').addClass('uec-admin-row-info');
+                        var relLabel = 'Not set';
+                        if (t.hasRoomCredentials) {
+                            var relMs = Number(t.roomReleaseAt || 0);
+                            relLabel = relMs > Date.now()
+                                ? ('Scheduled ' + new Date(relMs).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))
+                                : 'Released';
+                        }
+                        $info.append(
+                            $('<div>').addClass('d-flex align-items-center flex-wrap').css('gap', '8px').append(
+                                $('<strong>').text(t.title || 'Tournament'),
+                                $('<span>').addClass('uec-status-pill ' + statusPillClass(t.status)).text(t.status || 'Upcoming')
+                            ),
+                            $('<span>').addClass('uec-room-cred-tag ' + (t.hasRoomCredentials ? 'is-set' : '')).text(
+                                t.hasRoomCredentials
+                                    ? ('Room ID: ' + (t.roomId || '—') + ' · Pass: ' + (t.roomPassword || '—') + ' · ' + relLabel)
+                                    : 'Room ID & Password not configured'
+                            ),
+                            $('<span>').text(
+                                'Approved: ' + Number(t.eligibleCount || 0) + ' · WhatsApp Sent: ' + Number(t.notifiedCount || 0)
+                            )
+                        );
+                        var $actions = $('<div>').addClass('uec-admin-row-actions');
+                        $actions.append(
+                            $('<button>').attr('type', 'button').addClass('uec-admin-btn').text(t.hasRoomCredentials ? 'Edit Room' : 'Set Room')
+                                .on('click', function () { openRoomModal(t); })
+                        );
+                        var $sendRoomBtn = $('<button>')
+                            .attr('type', 'button')
+                            .addClass('uec-admin-btn uec-admin-btn-primary')
+                            .html('<i class="fas fa-paper-plane mr-1"></i>Room Mails')
+                            .prop('disabled', !(t.hasRoomCredentials && mailEnabled))
+                            .on('click', function () {
+                                var $b = $(this);
+                                var orig = $b.html();
+                                $b.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
+                                window.UECAuth.apiFetch('/api/admin/tournaments/' + encodeURIComponent(t.id) + '/room/send-mails', {
+                                    method: 'POST',
+                                    body: JSON.stringify({ resend: false })
+                                }).then(function (r) {
+                                    return r.json().then(function (body) {
+                                        if (!r.ok) {
+                                            throw new Error((body && body.detail) || 'Failed to send room emails.');
+                                        }
+                                        return body;
+                                    });
+                                }).then(function (res) {
+                                    var sent = Number(res.sent || 0);
+                                    var skipped = Number(res.skippedAlreadySent || 0);
+                                    var failed = Number(res.failed || 0);
+                                    if (failed > 0) {
+                                        notify('Room mails: ' + sent + ' sent, ' + failed + ' failed (' + (res.lastError || 'check config') + ').');
+                                    } else if (sent > 0) {
+                                        notify('Room ID & Password emailed to ' + sent + ' approved squad(s).');
+                                    } else if (skipped > 0) {
+                                        notify('All ' + skipped + ' squad(s) already received this Room ID & Password.');
+                                    } else {
+                                        notify('No approved squads with email addresses found.');
+                                    }
+                                }).catch(function (err) {
+                                    notify((err && err.message) || 'Could not send room emails.');
+                                }).finally(function () {
+                                    $b.prop('disabled', false).html(orig);
+                                });
+                            });
+                        $actions.append($sendRoomBtn);
+                        $row.append($info, $actions);
+                        $rooms.append($row);
+                    });
+                }
+            }
+            $('#uecNavCountRooms').text(setCount);
+            updateCommsMailSummary();
         }
 
         function saveBroadcastSettings() {
@@ -577,8 +818,10 @@ $(document).ready(function () {
             var popupOn = Boolean(cfg.announcementPopupEnabled);
             $('#cfgAnnouncement').val(cfg.announcement || '');
             $('#uecQuickAnnouncementInput').val(cfg.announcement || '');
+            $('#popupBannerInput').val(cfg.announcement || '');
             $('#cfgPopupEnabled').prop('checked', popupOn);
             $('#cfgPopupBadge').toggleClass('is-on', popupOn).toggleClass('is-off', !popupOn).text(popupOn ? 'ON' : 'OFF');
+            $('#uecNavBadgePopup').toggleClass('is-on', popupOn).text(popupOn ? 'ON' : 'OFF');
             $('#cfgPopupImageUrl').val(cfg.announcementPopupImageUrl || '');
             $('#cfgPopupTitle').val(cfg.announcementPopupTitle || '');
             $('#cfgPopupMessage').val(cfg.announcementPopupMessage || '');
@@ -621,6 +864,7 @@ $(document).ready(function () {
             var upiOn = Boolean(cfg.upiScannerEnabled);
             $('#cfgUpiScannerEnabled').prop('checked', upiOn);
             $('#cfgUpiBadge').toggleClass('is-on', upiOn).toggleClass('is-off', !upiOn).text(upiOn ? 'ON' : 'OFF');
+            $('#uecNavBadgeUpi').toggleClass('is-on', upiOn).text(upiOn ? 'ON' : 'OFF');
             $('#cfgUpiId').val(cfg.upiId || '');
             $('#cfgUpiPayeeName').val(cfg.upiPayeeName || 'Unite Esports Community');
 
@@ -1438,6 +1682,8 @@ $(document).ready(function () {
                     syncRegistrationTournamentOptions(data.tournaments);
                     syncOverlayTournamentOptions(data.tournaments);
                     renderRegistrations();
+                    renderPaymentsLedger();
+                    renderCommsCenter();
                     renderBlogPosts(data.blog);
                     renderTeam(data.team);
                     renderMembers(data.members, user.uid);
@@ -1604,8 +1850,100 @@ $(document).ready(function () {
                 body: JSON.stringify({ announcement: text })
             }).then(function () {
                 $('#cfgAnnouncement').val(text);
+                $('#popupBannerInput').val(text);
                 notify(text ? 'Site announcement updated.' : 'Announcement cleared.');
             });
+        });
+
+        function saveBannerBarText(text) {
+            return window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify({ announcement: text })
+            }).then(function () {
+                $('#cfgAnnouncement').val(text);
+                $('#uecQuickAnnouncementInput').val(text);
+                $('#popupBannerInput').val(text);
+                notify(text ? 'Site announcement updated.' : 'Announcement cleared.');
+            });
+        }
+
+        $('#popupQuickBannerForm').on('submit', function (e) {
+            e.preventDefault();
+            saveBannerBarText($.trim($('#popupBannerInput').val()));
+        });
+        $('#popupClearBannerBtn').on('click', function () {
+            saveBannerBarText('');
+        });
+
+        $('#uecPaymentsFilter').on('change', renderPaymentsLedger);
+        $('#uecPaymentsSearch').on('input', renderPaymentsLedger);
+        $('#uecCommsTournamentSelect').on('change', updateCommsMailSummary);
+        $('#uecCommsSendApprovalBtn').on('click', function () {
+            var $btn = $(this);
+            var origHtml = $btn.html();
+            var tournamentId = $('#uecCommsTournamentSelect').val() || '';
+            var resend = $('#uecCommsResendCheck').is(':checked');
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
+            window.UECAuth.apiFetch('/api/admin/registrations/send-mails', {
+                method: 'POST',
+                body: JSON.stringify({ tournamentId: tournamentId, resend: resend })
+            })
+                .then(function (r) {
+                    return r.json().then(function (body) {
+                        if (!r.ok) {
+                            throw new Error((body && body.detail) || 'Failed to send approval emails.');
+                        }
+                        return body;
+                    });
+                })
+                .then(function (res) {
+                    var sent = Number(res.sent || 0);
+                    var skipped = Number(res.skippedAlreadySent || 0);
+                    var failed = Number(res.failed || 0);
+                    if (failed > 0) {
+                        notify('Sent ' + sent + ' email(s); ' + failed + ' failed: ' + (res.lastError || 'Check mail config'));
+                    } else if (sent > 0) {
+                        notify('Sent ' + sent + ' approval email' + (sent === 1 ? '' : 's') + '.');
+                    } else if (skipped > 0) {
+                        notify('All ' + skipped + ' approved squad(s) were already emailed. Check "Include squads already emailed earlier" to re-send.');
+                    } else {
+                        notify('No eligible approved squads with emails found.');
+                    }
+                })
+                .catch(function (err) {
+                    notify((err && err.message) || 'Failed to send approval emails.');
+                })
+                .finally(function () {
+                    $btn.html(origHtml);
+                    updateCommsMailSummary();
+                });
+        });
+
+        $('#uecNewsletterSearch').on('input', function () {
+            renderNewsletterSubscribers();
+        });
+        $('#uecExportNewsletterBtn').on('click', function () {
+            if (!newsletterState.length) {
+                notify('No subscribers to export.');
+                return;
+            }
+            var lines = ['Email,Source,Subscribed At'];
+            newsletterState.forEach(function (sub) {
+                var email = String(sub.email || '').replace(/"/g, '""');
+                var src = String(sub.source || 'site').replace(/"/g, '""');
+                var ts = sub.createdAt ? new Date(Number(sub.createdAt)).toISOString() : '';
+                lines.push('"' + email + '","' + src + '","' + ts + '"');
+            });
+            var blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'uec-newsletter-subscribers.csv';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            notify('Exported ' + newsletterState.length + ' subscribers to CSV.');
         });
 
         $('#uecRegFilterTournament, #uecRegFilterStatus').on('change', renderRegistrations);
@@ -2623,6 +2961,7 @@ $(document).ready(function () {
                     return body;
                 });
             }).then(function () {
+                $('#uecNavBadgePopup').toggleClass('is-on', payload.announcementPopupEnabled).text(payload.announcementPopupEnabled ? 'ON' : 'OFF');
                 notify(payload.announcementPopupEnabled ? 'Pop-up announcement saved and enabled.' : 'Pop-up announcement saved (OFF).');
                 loadOverview();
             }).catch(function (err) {
@@ -2693,6 +3032,7 @@ $(document).ready(function () {
                 if (!r.ok) {
                     throw new Error('Failed');
                 }
+                $('#uecNavBadgeUpi').toggleClass('is-on', upiEnabled).text(upiEnabled ? 'ON' : 'OFF');
                 notify(upiEnabled ? 'Temporary UPI Scanner enabled.' : 'Temporary UPI Scanner turned OFF.');
                 loadOverview();
             }).catch(function () {

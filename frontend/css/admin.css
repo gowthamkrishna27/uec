@@ -374,6 +374,12 @@ body.uec-admin-page *::after {
   border-color: var(--adm-accent-border);
 }
 
+.uec-nav-count.is-on {
+  color: var(--adm-success);
+  background: var(--adm-success-soft);
+  border-color: var(--adm-success-border);
+}
+
 .uec-admin-sidebar-footer {
   margin-top: auto;
   padding-top: 14px;
