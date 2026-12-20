@@ -888,6 +888,7 @@ $(document).ready(function () {
             $('#uecNavBadgeUpi').toggleClass('is-on', upiOn).text(upiOn ? 'ON' : 'OFF');
             $('#cfgUpiId').val(cfg.upiId || '');
             $('#cfgUpiPayeeName').val(cfg.upiPayeeName || 'Unite Esports Community');
+            updateUpiScannerPreview();
 
             var sheetAuto = cfg.googleSheetAutoSync !== false;
             $('#cfgGoogleSheetAutoSync').prop('checked', sheetAuto);
@@ -3107,6 +3108,65 @@ $(document).ready(function () {
             }
         });
         $('#uecAdminPopupPreviewCloseBtn, #uecAdminPopupPreviewOkBtn').on('click', closeAdminPopupPreview);
+
+        function buildAdminUpiUri() {
+            var upiId = $.trim($('#cfgUpiId').val() || '');
+            if (!upiId) {
+                return '';
+            }
+            var payee = $.trim($('#cfgUpiPayeeName').val() || '') || 'Unite Esports Community';
+            var rawAmt = parseFloat($('#cfgUpiPreviewAmount').val());
+            var amt = (isFinite(rawAmt) && rawAmt > 0) ? rawAmt : 50;
+            var amountStr = amt.toFixed(2);
+            return 'upi://pay?pa=' + encodeURIComponent(upiId) +
+                '&pn=' + encodeURIComponent(payee) +
+                '&am=' + encodeURIComponent(amountStr) +
+                '&cu=INR&tn=' + encodeURIComponent('UEC Tournament Preview');
+        }
+
+        function updateUpiScannerPreview() {
+            var $box = $('#cfgUpiPreviewQrBox');
+            var $meta = $('#cfgUpiPreviewMeta');
+            var $link = $('#cfgUpiPreviewTestLink');
+            var $lbl = $('#cfgUpiPreviewLabel');
+            if (!$box.length) {
+                return;
+            }
+            var upiId = $.trim($('#cfgUpiId').val() || '');
+            var payee = $.trim($('#cfgUpiPayeeName').val() || '') || 'Unite Esports Community';
+            var rawAmt = parseFloat($('#cfgUpiPreviewAmount').val());
+            var amt = (isFinite(rawAmt) && rawAmt > 0) ? rawAmt : 50;
+            var amtDisplay = Number.isInteger(amt) ? String(amt) : amt.toFixed(2);
+            $lbl.text('SCAN & PAY · ₹' + amtDisplay);
+
+            var uri = buildAdminUpiUri();
+            if (!uri) {
+                $box.removeClass('has-qr').html('<span class="uec-admin-muted">Enter your UPI ID to preview scanner</span>');
+                $meta.text('');
+                $link.hide().attr('href', '#');
+                return;
+            }
+            var svg = (window.UECQr && typeof window.UECQr.generateSvg === 'function')
+                ? window.UECQr.generateSvg(uri, 'UPI Payment Scanner Preview')
+                : '';
+            if (svg) {
+                $box.addClass('has-qr').html(svg);
+            } else {
+                $box.removeClass('has-qr').html('<span class="uec-admin-muted">Could not generate QR preview</span>');
+            }
+            $meta.text(payee + ' · ' + upiId);
+            $link.attr('href', uri).show();
+        }
+
+        $('#cfgUpiId, #cfgUpiPayeeName, #cfgUpiPreviewAmount').on('input', updateUpiScannerPreview);
+        $('#cfgCopyUpiUriBtn').on('click', function () {
+            var uri = buildAdminUpiUri();
+            if (!uri) {
+                notify('Enter your UPI ID first.');
+                return;
+            }
+            copyTextToClipboard(uri, 'UPI payment URI copied.');
+        });
 
         $('#cfgUpiScannerEnabled').on('change', function () {
             var on = $(this).is(':checked');

@@ -1029,19 +1029,45 @@
                             Save UPI Scanner
                         </button>
                     </div>
-                    <div class="row">
-                        <div class="col-sm-6 mb-2">
-                            <label class="uec-admin-label">Your UPI ID (PA)</label>
-                            <input type="text" id="cfgUpiId" class="uec-admin-input" placeholder="e.g. uniteesports@okicici">
+                    <div class="row align-items-start">
+                        <div class="col-lg-7">
+                            <div class="row">
+                                <div class="col-sm-6 mb-3">
+                                    <label class="uec-admin-label" for="cfgUpiId">Your UPI ID (PA)</label>
+                                    <input type="text" id="cfgUpiId" class="uec-admin-input" placeholder="e.g. uniteesports@okicici">
+                                </div>
+                                <div class="col-sm-6 mb-3">
+                                    <label class="uec-admin-label" for="cfgUpiPayeeName">Payee Display Name (PN)</label>
+                                    <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
+                                </div>
+                                <div class="col-sm-5 mb-2">
+                                    <label class="uec-admin-label" for="cfgUpiPreviewAmount">Preview Amount (&#8377;)</label>
+                                    <input type="number" id="cfgUpiPreviewAmount" class="uec-admin-input" min="1" max="50000" step="1" value="50" placeholder="50">
+                                </div>
+                                <div class="col-sm-7 mb-2 d-flex align-items-end">
+                                    <p class="mb-0 uec-admin-muted">
+                                        Fallback scanner used on registrations when Razorpay env keys are unavailable. Live QR updates as you type.
+                                    </p>
+                                </div>
+                            </div>
                         </div>
-                        <div class="col-sm-6 mb-2">
-                            <label class="uec-admin-label">Payee Display Name (PN)</label>
-                            <input type="text" id="cfgUpiPayeeName" class="uec-admin-input" placeholder="Unite Esports Community">
+
+                        <div class="col-lg-5 mt-3 mt-lg-0">
+                            <div class="uec-upi-preview-card" id="cfgUpiPreviewCard">
+                                <div class="uec-upi-preview-head">
+                                    <span id="cfgUpiPreviewLabel">SCAN &amp; PAY · &#8377;50</span>
+                                    <button type="button" id="cfgCopyUpiUriBtn" class="uec-admin-btn uec-sheet-mini-btn" title="Copy UPI payment link">Copy URI</button>
+                                </div>
+                                <div id="cfgUpiPreviewQrBox" class="uec-upi-preview-qr">
+                                    <span class="uec-admin-muted">Enter your UPI ID to preview scanner</span>
+                                </div>
+                                <div id="cfgUpiPreviewMeta" class="uec-upi-preview-meta"></div>
+                                <a id="cfgUpiPreviewTestLink" href="#" class="uec-admin-btn w-100 mt-2" style="display: none;">
+                                    <i class="fas fa-external-link-alt mr-1"></i>Open in UPI App
+                                </a>
+                            </div>
                         </div>
                     </div>
-                    <p class="mb-0 mt-1 uec-admin-muted">
-                        Used as fallback when Razorpay env credentials are unavailable or null. Whenever Razorpay env keys are configured, Razorpay checkout is used automatically.
-                    </p>
                 </div>
 
                 <div class="uec-admin-panel">
@@ -1248,6 +1274,7 @@
     <script src="js/uec-config.js"></script>
     <script src="js/uec-balancer.js"></script>
     <script src="js/uec-auth.js"></script>
+    <script src="js/uec-qr.js"></script>
     <script src="js/admin.js"></script>
 </body>
 
