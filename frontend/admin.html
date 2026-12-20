@@ -1104,22 +1104,60 @@
 
             <!-- Tab: Newsletter -->
             <section class="uec-admin-tab" id="tab-newsletter">
-                <div class="uec-admin-panel">
-                    <div class="uec-admin-panel-head">
-                        <h4>Newsletter Subscribers (<span id="uecNewsletterCount">0</span>)</h4>
-                        <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <button type="button" id="uecCopyNewsletterBtn" class="uec-admin-btn">
-                                <i class="fas fa-copy mr-1"></i>Copy Emails
-                            </button>
-                            <button type="button" id="uecExportNewsletterBtn" class="uec-admin-btn uec-admin-btn-primary">
-                                <i class="fas fa-download mr-1"></i>Export CSV
-                            </button>
+                <div class="row">
+                    <div class="col-lg-7 mb-4">
+                        <div class="uec-admin-panel h-100">
+                            <div class="uec-admin-panel-head">
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                                    <h4 class="mb-0">Newsletter Subscribers (<span id="uecNewsletterCount">0</span>)</h4>
+                                    <label class="uec-ov-master-wrap" title="Auto-email subscribers whenever a tournament or blog post is published">
+                                        <input type="checkbox" id="cfgNewsletterAutoAlert" checked>
+                                        <span class="uec-ov-switch-track"></span>
+                                        <span id="cfgNewsletterAutoBadge" class="uec-ov-master-badge is-on">AUTO</span>
+                                    </label>
+                                </div>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                    <button type="button" id="uecCopyNewsletterBtn" class="uec-admin-btn">
+                                        <i class="fas fa-copy mr-1"></i>Copy Emails
+                                    </button>
+                                    <button type="button" id="uecExportNewsletterBtn" class="uec-admin-btn uec-admin-btn-primary">
+                                        <i class="fas fa-download mr-1"></i>Export CSV
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <input type="text" id="uecNewsletterSearch" class="uec-admin-input" placeholder="Search subscribers by email or signup page...">
+                            </div>
+                            <div id="uecNewsletterList" class="uec-admin-list" style="max-height: 520px;"></div>
                         </div>
                     </div>
-                    <div class="mb-3">
-                        <input type="text" id="uecNewsletterSearch" class="uec-admin-input" placeholder="Search subscribers by email or signup page...">
+
+                    <div class="col-lg-5 mb-4">
+                        <form id="uecNewsletterBroadcastForm" class="uec-admin-panel">
+                            <div class="uec-admin-panel-head">
+                                <h4>Send Alert to Subscribers</h4>
+                                <span id="uecNlTransportBadge" class="uec-sheet-sync-pill">Checking...</span>
+                            </div>
+                            <p class="uec-admin-muted mb-3">
+                                When <strong>AUTO</strong> is ON, subscribers automatically receive email alerts whenever you publish a new tournament or blog post. Use this form anytime for a custom broadcast.
+                            </p>
+                            <div class="mb-3">
+                                <label class="uec-admin-label" for="nlAlertSubject">Email Subject *</label>
+                                <input type="text" id="nlAlertSubject" class="uec-admin-input" maxlength="120" placeholder="e.g. Weekend BGMI Scrims Live" required>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label" for="nlAlertMessage">Message *</label>
+                                <textarea id="nlAlertMessage" rows="4" class="uec-admin-input" maxlength="1200" placeholder="Write the update or announcement for all newsletter subscribers..." required></textarea>
+                            </div>
+                            <div class="mb-3">
+                                <label class="uec-admin-label" for="nlAlertLink">Optional Link URL</label>
+                                <input type="text" id="nlAlertLink" class="uec-admin-input" maxlength="400" placeholder="https://uec.pages.dev/tournaments.html">
+                            </div>
+                            <button type="submit" id="nlSendAlertBtn" class="uec-admin-btn uec-admin-btn-primary w-100">
+                                <i class="fas fa-paper-plane mr-1"></i>Send Alert to Subscribers
+                            </button>
+                        </form>
                     </div>
-                    <div id="uecNewsletterList" class="uec-admin-list" style="max-height: 520px;"></div>
                 </div>
             </section>
         </main>

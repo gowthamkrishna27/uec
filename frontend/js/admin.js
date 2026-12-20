@@ -197,6 +197,17 @@ $(document).ready(function () {
             return new Date(ts).toLocaleDateString();
         }
 
+        function formatDate(ts) {
+            if (!ts) {
+                return '';
+            }
+            var d = new Date(Number(ts));
+            if (isNaN(d.getTime())) {
+                return '';
+            }
+            return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        }
+
         function setSidebarOpen(open) {
             var next = Boolean(open);
             $sidebar.toggleClass('is-open', next);
@@ -216,6 +227,16 @@ $(document).ready(function () {
             $sectionTitle.text(meta.title);
             $sectionSub.text(meta.sub);
             setSidebarOpen(false);
+            if (tabKey === 'newsletter' && window.UECAuth && window.UECAuth.getUser && window.UECAuth.getUser()) {
+                window.UECAuth.apiFetch('/api/admin/newsletter')
+                    .then(function (r) { return r.ok ? r.json() : null; })
+                    .then(function (res) {
+                        if (res && Array.isArray(res.subscribers)) {
+                            renderNewsletterSubscribers(res.subscribers);
+                        }
+                    })
+                    .catch(function () {});
+            }
         }
 
         $('.uec-admin-nav-btn').on('click', function () {
@@ -871,6 +892,15 @@ $(document).ready(function () {
             var sheetAuto = cfg.googleSheetAutoSync !== false;
             $('#cfgGoogleSheetAutoSync').prop('checked', sheetAuto);
             $('#cfgSheetAutoBadge').toggleClass('is-on', sheetAuto).toggleClass('is-off', !sheetAuto).text(sheetAuto ? 'AUTO' : 'MANUAL');
+
+            var nlAuto = cfg.newsletterAutoAlert !== false;
+            $('#cfgNewsletterAutoAlert').prop('checked', nlAuto);
+            $('#cfgNewsletterAutoBadge').toggleClass('is-on', nlAuto).toggleClass('is-off', !nlAuto).text(nlAuto ? 'AUTO' : 'OFF');
+            var nlMailOk = Boolean(cachedOverview && cachedOverview.mailEnabled);
+            $('#uecNlTransportBadge')
+                .toggleClass('is-ok', nlMailOk)
+                .toggleClass('is-error', !nlMailOk)
+                .text(nlMailOk ? 'Mail Ready' : 'Mail Not Configured');
             $('#cfgGoogleSheetUrl').val(cfg.googleSheetUrl || '');
             $('#cfgGoogleSheetWebhookUrl').val(cfg.googleSheetWebhookUrl || '');
             var openUrl = $.trim(cfg.googleSheetUrl || '');
@@ -1922,6 +1952,60 @@ $(document).ready(function () {
         $('#uecNewsletterSearch').on('input', function () {
             renderNewsletterSubscribers();
         });
+        $('#cfgNewsletterAutoAlert').on('change', function () {
+            var on = $(this).is(':checked');
+            $('#cfgNewsletterAutoBadge').toggleClass('is-on', on).toggleClass('is-off', !on).text(on ? 'AUTO' : 'OFF');
+            window.UECAuth.apiFetch('/api/admin/settings', {
+                method: 'PUT',
+                body: JSON.stringify({ newsletterAutoAlert: on })
+            }).then(function (r) {
+                if (!r.ok) {
+                    throw new Error('Failed');
+                }
+                notify(on ? 'Auto-alerts enabled for new tournaments & blog posts.' : 'Auto-alerts paused.');
+            }).catch(function () {
+                notify('Could not update auto-alert setting.');
+            });
+        });
+        $('#uecNewsletterBroadcastForm').on('submit', function (e) {
+            e.preventDefault();
+            var subj = $.trim($('#nlAlertSubject').val());
+            var msg = $.trim($('#nlAlertMessage').val());
+            var link = $.trim($('#nlAlertLink').val());
+            if (!subj || !msg) {
+                notify('Enter both subject and message.');
+                return;
+            }
+            var $btn = $('#nlSendAlertBtn');
+            var orig = $btn.html();
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
+            window.UECAuth.apiFetch('/api/admin/newsletter/send-alert', {
+                method: 'POST',
+                body: JSON.stringify({ subject: subj, message: msg, linkUrl: link })
+            }).then(function (r) {
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error((body && body.detail) || 'Failed to send alert emails.');
+                    }
+                    return body;
+                });
+            }).then(function (res) {
+                var sent = Number(res.sent || 0);
+                var failed = Number(res.failed || 0);
+                if (failed > 0) {
+                    notify('Alert sent to ' + sent + ' subscriber(s); ' + failed + ' failed: ' + (res.lastError || 'Check mail config'));
+                } else if (sent > 0) {
+                    notify('Alert emailed to ' + sent + ' subscriber(s).');
+                    $('#uecNewsletterBroadcastForm')[0].reset();
+                } else {
+                    notify('No active subscribers to email.');
+                }
+            }).catch(function (err) {
+                notify((err && err.message) || 'Could not send subscriber alert.');
+            }).finally(function () {
+                $btn.prop('disabled', false).html(orig);
+            });
+        });
         $('#uecExportNewsletterBtn').on('click', function () {
             if (!newsletterState.length) {
                 notify('No subscribers to export.');
@@ -2202,11 +2286,20 @@ $(document).ready(function () {
                 method: 'POST',
                 body: JSON.stringify(payload)
             }).then(function (r) {
-                if (!r.ok) {
-                    throw new Error('Failed');
-                }
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error('Failed');
+                    }
+                    return body;
+                });
+            }).then(function (res) {
                 $('#uecTournamentForm')[0].reset();
-                notify('Tournament added.');
+                var nl = res && res.newsletterAlert;
+                if (nl && Number(nl.sent || 0) > 0) {
+                    notify('Tournament added & emailed ' + nl.sent + ' subscriber(s).');
+                } else {
+                    notify('Tournament added.');
+                }
                 loadOverview();
             }).catch(function () {
                 notify('Could not add tournament.');
@@ -2341,12 +2434,21 @@ $(document).ready(function () {
                 method: 'POST',
                 body: JSON.stringify(payload)
             }).then(function (r) {
-                if (!r.ok) {
-                    throw new Error('Failed');
-                }
+                return r.json().then(function (body) {
+                    if (!r.ok) {
+                        throw new Error('Failed');
+                    }
+                    return body;
+                });
+            }).then(function (res) {
                 $('#uecBlogForm')[0].reset();
                 $('#bSummaryCount').text('0 / 500');
-                notify('Blog post published.');
+                var nl = res && res.newsletterAlert;
+                if (nl && Number(nl.sent || 0) > 0) {
+                    notify('Blog post published & emailed ' + nl.sent + ' subscriber(s).');
+                } else {
+                    notify('Blog post published.');
+                }
                 loadOverview();
             }).catch(function () {
                 notify('Could not publish post.');

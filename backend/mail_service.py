@@ -167,6 +167,84 @@ def room_mail_key(reg_id: str, room_id: str, room_password: str) -> str:
     return f"{reg_id}:{room_id}:{room_password}"
 
 
+def build_newsletter_tournament_email_content(tournament: Dict[str, Any]) -> Tuple[str, str]:
+    """Build (subject, text_body) for a new tournament newsletter alert."""
+    t_title = str(tournament.get("title") or "UEC Tournament").strip()
+    t_game = str(tournament.get("game") or "Esports").strip()
+    t_status = str(tournament.get("status") or "Open").strip()
+    t_schedule = str(tournament.get("schedule") or "TBA").strip()
+    t_fee = str(tournament.get("entryFee") or "Free").strip() or "Free"
+    t_prize = str(tournament.get("prize") or "").strip()
+    max_slots = int(tournament.get("maxSlots", 0) or 0)
+
+    subject = f"[UEC] New Tournament: {t_title} ({t_game})"
+    fields = [
+        ("Tournament", t_title),
+        ("Game", t_game),
+        ("Status", t_status),
+        ("Schedule", t_schedule),
+        ("Entry Fee", t_fee),
+    ]
+    if t_prize:
+        fields.append(("Prize Pool", t_prize))
+    if max_slots > 0:
+        fields.append(("Max Slots", f"{max_slots} Squads"))
+
+    text_body = _format_structured_text_email(
+        header="NEW TOURNAMENT ALERT",
+        intro=f"Hello UEC Member,\nA new tournament ({t_title}) is now {t_status.lower()} for registrations on Unite Esports Community.",
+        fields=fields,
+        footer_note="Register your squad at https://uec.pages.dev/tournaments.html before slots fill up.",
+    )
+    return subject, text_body
+
+
+def build_newsletter_blog_email_content(post: Dict[str, Any]) -> Tuple[str, str]:
+    """Build (subject, text_body) for a new blog / announcement alert."""
+    p_title = str(post.get("title") or "UEC Announcement").strip()
+    p_category = str(post.get("category") or "Community").strip()
+    p_summary = str(post.get("summary") or "").strip()
+
+    subject = f"[UEC] {p_category}: {p_title}"
+    fields = [
+        ("Title", p_title),
+        ("Category", p_category),
+        ("Details", "https://uec.pages.dev/blog.html"),
+    ]
+    intro = f"Hello UEC Member,\n{p_summary}" if p_summary else f"Hello UEC Member,\nNew update posted on UEC: {p_title}"
+    text_body = _format_structured_text_email(
+        header="COMMUNITY ANNOUNCEMENT",
+        intro=intro,
+        fields=fields,
+        footer_note="Read all community announcements and scrim updates at https://uec.pages.dev/blog.html.",
+    )
+    return subject, text_body
+
+
+def build_newsletter_custom_email_content(
+    subject_text: str,
+    message_text: str,
+    link_url: str = "",
+) -> Tuple[str, str]:
+    """Build (subject, text_body) for a manual newsletter broadcast alert."""
+    clean_subj = str(subject_text or "Community Update").strip()[:120]
+    subject = clean_subj if clean_subj.upper().startswith("[UEC]") else f"[UEC] {clean_subj}"
+    clean_msg = str(message_text or "").strip()[:1200]
+    clean_link = str(link_url or "").strip()[:400]
+
+    fields = [("Source", "Unite Esports Community")]
+    if clean_link:
+        fields.append(("Link", clean_link))
+
+    text_body = _format_structured_text_email(
+        header="UEC COMMUNITY ALERT",
+        intro=clean_msg,
+        fields=fields,
+        footer_note="Visit https://uec.pages.dev for live schedules, tournaments, and community chat.",
+    )
+    return subject, text_body
+
+
 def _build_email_message(
     to_email: str,
     subject: str,
@@ -318,4 +396,26 @@ async def send_room_credentials_email(
     """Send a Room ID & Password release email off the async event loop."""
     return await anyio.to_thread.run_sync(
         send_room_credentials_email_sync, registration, tournament, room_id, room_password, cfg
+    )
+
+
+def send_newsletter_alert_email_sync(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    cfg: Settings,
+) -> Dict[str, Any]:
+    """Send a plain structured text newsletter alert email via webhook or SMTP."""
+    return _deliver_email_sync(str(to_email or "").strip(), subject, text_body, cfg)
+
+
+async def send_newsletter_alert_email(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    cfg: Settings,
+) -> Dict[str, Any]:
+    """Send a newsletter alert email off the async event loop."""
+    return await anyio.to_thread.run_sync(
+        send_newsletter_alert_email_sync, to_email, subject, text_body, cfg
     )

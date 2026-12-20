@@ -35,12 +35,16 @@ from .firestore_store import FirestoreStore
 from .mail_service import (
     DEFAULT_ROOM_SENT_LOG_PATH,
     DEFAULT_SENT_LOG_PATH,
+    build_newsletter_blog_email_content,
+    build_newsletter_custom_email_content,
+    build_newsletter_tournament_email_content,
     is_valid_email,
     load_sent_log,
     mark_sent_in_log,
     room_mail_key,
     save_sent_log,
     send_approval_email,
+    send_newsletter_alert_email,
     send_room_credentials_email,
 )
 from .room_service import (
@@ -148,6 +152,12 @@ class NewsletterSubscribeRequest(BaseModel):
     source: str = ""
 
 
+class NewsletterBroadcastRequest(BaseModel):
+    subject: str
+    message: str
+    linkUrl: str = ""
+
+
 class SiteSettingsUpdateRequest(BaseModel):
     heroTagline: Optional[str] = None
     heroTitle: Optional[str] = None
@@ -184,6 +194,7 @@ class SiteSettingsUpdateRequest(BaseModel):
     upiScannerEnabled: Optional[bool] = None
     upiId: Optional[str] = None
     upiPayeeName: Optional[str] = None
+    newsletterAutoAlert: Optional[bool] = None
     googleSheetUrl: Optional[str] = None
     googleSheetAutoSync: Optional[bool] = None
     googleSheetWebhookUrl: Optional[str] = None
@@ -692,6 +703,42 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         except Exception as exc:
             logger.warning("Approval email hook failed for %s: %s", reg_id, exc)
         return False
+
+    async def _broadcast_newsletter_alert(
+        store: StoreType,
+        subject: str,
+        text_body: str,
+    ) -> Dict[str, Any]:
+        if not cfg.mail_enabled:
+            return {"ok": False, "total": 0, "sent": 0, "failed": 0, "unconfigured": True, "lastError": ""}
+        subscribers = store.list_newsletter_subscribers(limit=500)
+        seen: set = set()
+        sent = 0
+        failed = 0
+        last_error = ""
+        for sub in subscribers:
+            to_email = str(sub.get("email") or "").strip().lower()
+            if not is_valid_email(to_email) or to_email in seen:
+                continue
+            seen.add(to_email)
+            try:
+                res = await send_newsletter_alert_email(to_email, subject, text_body, cfg)
+                if res.get("ok"):
+                    sent += 1
+                else:
+                    failed += 1
+                    last_error = str(res.get("error") or res.get("reason") or "Send failed")
+            except Exception as exc:
+                failed += 1
+                last_error = str(exc)
+        return {
+            "ok": failed == 0,
+            "total": len(seen),
+            "sent": sent,
+            "failed": failed,
+            "unconfigured": False,
+            "lastError": last_error,
+        }
 
     async def run_due_room_releases() -> Dict[str, Any]:
         if dispatch_lock.locked():
@@ -1253,6 +1300,34 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Subscriber not found.")
         return {"deleted": True, "id": sub_id}
 
+    @app.post("/api/admin/newsletter/send-alert")
+    async def admin_send_newsletter_alert(body: NewsletterBroadcastRequest, request: Request) -> dict:
+        store = get_store()
+        require_admin(request, cfg)
+        if not cfg.mail_enabled:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Mail transport not configured. Set UEC_MAIL_WEBHOOK_URL or SMTP credentials in backend/.env.",
+            )
+        subj_raw = (body.subject or "").strip()
+        msg_raw = (body.message or "").strip()
+        if not subj_raw or not msg_raw:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Subject and message are required.",
+            )
+        link_raw = (body.linkUrl or "").strip()[:400]
+        if link_raw and not (
+            link_raw.lower().startswith(("https://", "http://", "/"))
+            or re.match(r"^[a-z0-9._-]+\.html([#?].*)?$", link_raw, re.IGNORECASE)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Link URL must start with https://, http://, /, or be a .html page.",
+            )
+        subj, text_body = build_newsletter_custom_email_content(subj_raw, msg_raw, link_raw)
+        return await _broadcast_newsletter_alert(store, subj, text_body)
+
     @app.put("/api/admin/settings")
     async def admin_update_settings(body: SiteSettingsUpdateRequest, request: Request) -> dict:
         store = get_store()
@@ -1260,6 +1335,8 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
         raw_updates: Dict[str, Any] = {
             k: v for k, v in body.model_dump().items() if v is not None
         }
+        if "newsletterAutoAlert" in raw_updates:
+            raw_updates["newsletterAutoAlert"] = bool(raw_updates["newsletterAutoAlert"])
         if "discordServerId" in raw_updates:
             raw_updates["discordServerId"] = re.sub(r"[^0-9]", "", str(raw_updates["discordServerId"] or ""))[:32]
         if "announcementPopupEnabled" in raw_updates:
@@ -1367,7 +1444,19 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             qr_code_url=body.qrCodeUrl.strip()[:300],
         )
         invalidate_site_data_cache()
-        return {"tournament": item}
+        alert_summary: Optional[Dict[str, Any]] = None
+        site_settings = store.get_site_settings()
+        if (
+            bool(site_settings.get("newsletterAutoAlert", True))
+            and item.get("status") in ("Open", "Upcoming", "Live")
+            and cfg.mail_enabled
+        ):
+            try:
+                subj, text_body = build_newsletter_tournament_email_content(item)
+                alert_summary = await _broadcast_newsletter_alert(store, subj, text_body)
+            except Exception as exc:
+                logger.warning("Tournament newsletter alert failed: %s", exc)
+        return {"tournament": item, "newsletterAlert": alert_summary}
 
     @app.patch("/api/admin/registrations/{reg_id}")
     async def admin_patch_registration(
@@ -1759,7 +1848,15 @@ def create_app(app_settings: Optional[Settings] = None) -> FastAPI:
             image_url=body.imageUrl.strip()[:200],
         )
         invalidate_site_data_cache()
-        return {"post": post}
+        alert_summary: Optional[Dict[str, Any]] = None
+        site_settings = store.get_site_settings()
+        if bool(site_settings.get("newsletterAutoAlert", True)) and cfg.mail_enabled:
+            try:
+                subj, text_body = build_newsletter_blog_email_content(post)
+                alert_summary = await _broadcast_newsletter_alert(store, subj, text_body)
+            except Exception as exc:
+                logger.warning("Blog newsletter alert failed: %s", exc)
+        return {"post": post, "newsletterAlert": alert_summary}
 
     @app.delete("/api/admin/blog/{post_id}")
     async def admin_delete_blog(post_id: str, request: Request) -> dict:

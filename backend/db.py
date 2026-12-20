@@ -58,6 +58,7 @@ DEFAULT_SITE_SETTINGS: Dict[str, Any] = {
     "upiScannerEnabled": False,
     "upiId": "",
     "upiPayeeName": "Unite Esports Community",
+    "newsletterAutoAlert": True,
     "googleSheetUrl": "",
     "googleSheetAutoSync": True,
     "googleSheetWebhookUrl": "",

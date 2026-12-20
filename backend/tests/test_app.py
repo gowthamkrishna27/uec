@@ -1529,3 +1529,79 @@ async def test_room_credentials_push_to_mail(tmp_path: Path, monkeypatch: pytest
         assert len(cli_calls) == 2
 
 
+@pytest.mark.asyncio
+async def test_newsletter_auto_alerts_and_custom_broadcast(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _make_settings(tmp_path)
+    cfg.mail_webhook_url = "https://script.google.com/macros/s/fake/exec"
+
+    sent_alerts = []
+
+    async def fake_send_nl(to_email: str, subject: str, text_body: str, s_cfg: Settings) -> dict:
+        sent_alerts.append({"to": to_email, "subject": subject, "body": text_body})
+        return {"ok": True, "provider": "webhook", "to": to_email}
+
+    def fake_verify(id_token: str, s_cfg: Settings) -> dict:
+        return {"uid": "uid_admin", "name": "Admin", "email": "admin@uec.gg", "role": "admin"}
+
+    monkeypatch.setattr(main_module, "send_newsletter_alert_email", fake_send_nl)
+    monkeypatch.setattr(main_module, "verify_firebase_id_token", fake_verify)
+
+    app = main_module.create_app(cfg)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        assert (await client.post("/api/newsletter", json={"email": "sub1@uec.gg", "source": "index.html"})).status_code == 201
+        assert (await client.post("/api/newsletter", json={"email": "sub2@uec.gg", "source": "blog.html"})).status_code == 201
+
+        assert (await client.post("/api/auth/firebase", json={"id_token": "adm"})).status_code == 200
+
+        # Auto-alert on creating Open tournament
+        t_res = await client.post(
+            "/api/admin/tournaments",
+            json={"title": "Winter Scrims #1", "game": "BGMI", "schedule": "Sun 8 PM", "status": "Open"},
+        )
+        assert t_res.status_code == 201
+        assert t_res.json()["newsletterAlert"]["sent"] == 2
+        assert len(sent_alerts) == 2
+        assert "[UEC] New Tournament: Winter Scrims #1" in sent_alerts[0]["subject"]
+
+        # Auto-alert on publishing blog post
+        b_res = await client.post(
+            "/api/admin/blog",
+            json={"title": "Rules Updated", "category": "Community", "summary": "New fair play rules."},
+        )
+        assert b_res.status_code == 201
+        assert b_res.json()["newsletterAlert"]["sent"] == 2
+        assert len(sent_alerts) == 4
+        assert "[UEC] Community: Rules Updated" in sent_alerts[2]["subject"]
+
+        # Pausing newsletterAutoAlert stops automatic sends
+        assert (await client.put("/api/admin/settings", json={"newsletterAutoAlert": False})).status_code == 200
+        b_paused = await client.post(
+            "/api/admin/blog",
+            json={"title": "Quiet Post", "category": "Community", "summary": "Silent update."},
+        )
+        assert b_paused.status_code == 201
+        assert b_paused.json()["newsletterAlert"] is None
+        assert len(sent_alerts) == 4
+
+        # Manual custom alert broadcast rejects unsafe link and delivers safe broadcast
+        bad_nl = await client.post(
+            "/api/admin/newsletter/send-alert",
+            json={"subject": "Special Cup", "message": "Join now!", "linkUrl": "javascript:alert(1)"},
+        )
+        assert bad_nl.status_code == 422
+
+        ok_nl = await client.post(
+            "/api/admin/newsletter/send-alert",
+            json={"subject": "Special Cup", "message": "Finals tonight at 9 PM!", "linkUrl": "https://uec.pages.dev/tournaments.html"},
+        )
+        assert ok_nl.status_code == 200
+        assert ok_nl.json()["sent"] == 2
+        assert len(sent_alerts) == 6
+        assert "[UEC] Special Cup" in sent_alerts[4]["subject"]
+        assert "Finals tonight at 9 PM!" in sent_alerts[4]["body"]
+
+
+
