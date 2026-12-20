@@ -1971,7 +1971,6 @@ $(document).ready(function () {
             e.preventDefault();
             var subj = $.trim($('#nlAlertSubject').val());
             var msg = $.trim($('#nlAlertMessage').val());
-            var link = $.trim($('#nlAlertLink').val());
             if (!subj || !msg) {
                 notify('Enter both subject and message.');
                 return;
@@ -1981,7 +1980,7 @@ $(document).ready(function () {
             $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Sending...');
             window.UECAuth.apiFetch('/api/admin/newsletter/send-alert', {
                 method: 'POST',
-                body: JSON.stringify({ subject: subj, message: msg, linkUrl: link })
+                body: JSON.stringify({ subject: subj, message: msg })
             }).then(function (r) {
                 return r.json().then(function (body) {
                     if (!r.ok) {

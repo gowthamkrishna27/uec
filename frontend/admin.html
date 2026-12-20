@@ -1135,26 +1135,17 @@
                     <div class="col-lg-5 mb-4">
                         <form id="uecNewsletterBroadcastForm" class="uec-admin-panel">
                             <div class="uec-admin-panel-head">
-                                <h4>Send Alert to Subscribers</h4>
+                                <h4>Send Alert</h4>
                                 <span id="uecNlTransportBadge" class="uec-sheet-sync-pill">Checking...</span>
                             </div>
-                            <p class="uec-admin-muted mb-3">
-                                When <strong>AUTO</strong> is ON, subscribers automatically receive email alerts whenever you publish a new tournament or blog post. Use this form anytime for a custom broadcast.
-                            </p>
                             <div class="mb-3">
-                                <label class="uec-admin-label" for="nlAlertSubject">Email Subject *</label>
-                                <input type="text" id="nlAlertSubject" class="uec-admin-input" maxlength="120" placeholder="e.g. Weekend BGMI Scrims Live" required>
+                                <input type="text" id="nlAlertSubject" class="uec-admin-input" maxlength="120" placeholder="Subject" aria-label="Email Subject" required>
                             </div>
                             <div class="mb-3">
-                                <label class="uec-admin-label" for="nlAlertMessage">Message *</label>
-                                <textarea id="nlAlertMessage" rows="4" class="uec-admin-input" maxlength="1200" placeholder="Write the update or announcement for all newsletter subscribers..." required></textarea>
-                            </div>
-                            <div class="mb-3">
-                                <label class="uec-admin-label" for="nlAlertLink">Optional Link URL</label>
-                                <input type="text" id="nlAlertLink" class="uec-admin-input" maxlength="400" placeholder="https://uec.pages.dev/tournaments.html">
+                                <textarea id="nlAlertMessage" rows="3" class="uec-admin-input" maxlength="1200" placeholder="Alert message..." aria-label="Message" required></textarea>
                             </div>
                             <button type="submit" id="nlSendAlertBtn" class="uec-admin-btn uec-admin-btn-primary w-100">
-                                <i class="fas fa-paper-plane mr-1"></i>Send Alert to Subscribers
+                                <i class="fas fa-paper-plane mr-1"></i>Send Alert
                             </button>
                         </form>
                     </div>
